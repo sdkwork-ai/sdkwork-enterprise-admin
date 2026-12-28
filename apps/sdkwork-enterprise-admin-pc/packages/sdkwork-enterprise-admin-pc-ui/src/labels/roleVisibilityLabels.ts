@@ -1,3 +1,6 @@
+import { roleVisibilityChromeEnUs } from '../i18n/en-US/enterprise/ui/role-visibility.ts';
+import { roleVisibilityChromeZhCn } from '../i18n/zh-CN/enterprise/ui/role-visibility.ts';
+
 /**
  * Label contract for the shared role-visibility picker.
  *
@@ -44,33 +47,10 @@ export interface RoleVisibilityLabels extends RoleVisibilityHostLabels, RoleVisi
   readonly locale: string;
 }
 
-const chromeEnUs: RoleVisibilityChromeLabels = {
-  selectRoles: 'Select roles',
-  confirmSelection: 'Confirm',
-  cancel: 'Cancel',
-  close: 'Close',
-  noRolesSelected: 'No roles selected yet.',
-  removeRole: 'Remove {name}',
-  searchRoles: 'Search roles by name or code',
-  searchNoResults: 'No roles match the search.',
-  selectedCount: '{count} selected',
-};
-
-const chromeZhCn: RoleVisibilityChromeLabels = {
-  selectRoles: '选择角色',
-  confirmSelection: '确定',
-  cancel: '取消',
-  close: '关闭',
-  noRolesSelected: '尚未选择角色。',
-  removeRole: '移除{name}',
-  searchRoles: '搜索角色名称或编码',
-  searchNoResults: '没有匹配搜索的角色。',
-  selectedCount: '已选 {count} 个',
-};
 
 /** Built-in picker chrome for `locale` (`zh-*` resolves to zh-CN, else en-US). */
 export function roleVisibilityChromeLabels(locale: string): RoleVisibilityChromeLabels {
-  return locale.toLowerCase().startsWith('zh') ? chromeZhCn : chromeEnUs;
+  return locale.toLowerCase().startsWith('zh') ? roleVisibilityChromeZhCn : roleVisibilityChromeEnUs;
 }
 
 /**

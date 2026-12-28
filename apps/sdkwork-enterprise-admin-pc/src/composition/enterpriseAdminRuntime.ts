@@ -229,6 +229,7 @@ export function createEnterpriseAdminConsoleComposition({
   const agentsSessionService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminAgentsSessionService({
+        organizationSessions: agentsBackendClient.ai.agents.organizationSessions,
         sessions: agentsBackendClient.ai.agents.sessions,
         sessionItems: agentsBackendClient.ai.agents.sessionItems,
         turns: agentsBackendClient.ai.agents.turns,
@@ -311,16 +312,17 @@ export function createEnterpriseAdminConsoleComposition({
   const paymentConfigService = paymentBackendClient === null
     ? null
     : createEnterpriseAdminPaymentConfigService({ providerAccounts: paymentBackendClient.payments.providerAccounts });
-  // Application center: deployed apps and resource-link bindings come from the
-  // sdkwork-deployments app SDK; the bindable payment accounts come from the
-  // enterprise payment configuration above.
+  // Application center: deployed apps come from the sdkwork-deployments app
+  // SDK; payment identities, merchants, methods and merchant bindings are
+  // owned by the sdkwork-payment relationship contract.
   const appCenterService = deployAppClient === null || paymentBackendClient === null
     ? null
     : createEnterpriseAdminAppCenterService({
         apps: deployAppClient.app,
-        resourceLinks: deployAppClient.app.resourceLinks,
-        appEnvironments: deployAppClient.appEnvironment,
-        paymentAccounts: paymentBackendClient.payments.providerAccounts,
+        paymentApps: paymentBackendClient.payments.paymentApps,
+        paymentMerchants: paymentBackendClient.payments.paymentMerchants,
+        paymentMethods: paymentBackendClient.payments.methods,
+        merchantBindings: paymentBackendClient.payments.merchantBindings,
       });
   // OAuth account center: tenant-owned official account / mini program login
   // accounts and their WeChat login integrations, owned by sdkwork-iam.
@@ -356,6 +358,7 @@ export function createEnterpriseAdminConsoleComposition({
         accounts: cloudRouterBackendClient.ai.upstreamAccounts,
         members: cloudRouterBackendClient.ai.upstreamAccountGroups.members,
         accountCredentials: cloudRouterBackendClient.ai.upstreamAccounts.credentials,
+        accountResources: cloudRouterBackendClient.ai.upstreamAccounts.resources,
         supplierAuthMethods: cloudRouterBackendClient.ai.upstreamSuppliers.authMethods,
         prices: cloudRouterBackendClient.ai.upstreamAccountGroups.prices,
         groupTags: cloudRouterBackendClient.ai.upstreamAccountGroupTags,
@@ -380,7 +383,6 @@ export function createEnterpriseAdminConsoleComposition({
     ? null
     : createEnterpriseAdminPluginsService({
         pluginsAdmin: pluginsBackendClient.pluginsAdmin,
-        featuredShelves: pluginsBackendClient.pluginsAdmin.featuredShelves,
       });
   const promptsService = promptsBackendClient === null
     ? null
@@ -458,6 +460,10 @@ export function createEnterpriseAdminConsoleComposition({
     ? null
     : createEnterpriseAdminKnowledgeService({
         spaces: knowledgebaseBackendClient.knowledge.spaces,
+        providerCatalog: knowledgebaseBackendClient.knowledge.providerCatalog,
+        providerDefault: knowledgebaseBackendClient.knowledge.providerDefault,
+        providerCredentialReferences: knowledgebaseBackendClient.knowledge.providerCredentialReferences,
+        providerHealth: knowledgebaseBackendClient.knowledge.providerHealth,
       });
   const memoryService = memoryBackendClient === null
     ? null

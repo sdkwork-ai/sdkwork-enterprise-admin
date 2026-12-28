@@ -1,6 +1,6 @@
 /// <reference types="miniprogram-api-typings" />
 
-import type { MpMediaFile, MpMediaHost } from "@sdkwork/enterprise-admin-mp-core";
+import type { MpMediaHost } from "@sdkwork/enterprise-admin-mp-core";
 
 interface WeixinTempFile {
   readonly filePath: string;

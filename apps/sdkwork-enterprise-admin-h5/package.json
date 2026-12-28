@@ -30,7 +30,8 @@
     "typecheck": "node ../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
     "test": "node --test packages/*/tests/*.test.mjs tests/*.test.mjs",
     "check": "pnpm typecheck && pnpm test",
-    "verify": "pnpm check && pnpm build",
+    "audit:bundle": "node scripts/audit-bundle-budget.mjs",
+    "verify": "pnpm check && pnpm build && pnpm audit:bundle",
     "clean": "pnpm --dir ../.. run clean --architecture h5"
   },
   "dependencies": {

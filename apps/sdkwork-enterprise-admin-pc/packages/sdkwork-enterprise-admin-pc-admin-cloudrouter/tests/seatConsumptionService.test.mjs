@@ -74,3 +74,80 @@ test('seat summary reports a malformed response identifier as invalid data, not 
     (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'INVALID_RESPONSE',
   );
 });
+
+test('seat summary batch issues one owning SDK call for every requested seat and preserves order', async () => {
+  const calls = [];
+  const service = createEnterpriseAdminSeatConsumptionService({
+    records: {
+      summary: { retrieve: async () => { throw new Error('single summary must not be used by the batch path'); } },
+      seatSummaries: {
+        list: async (params, options) => {
+          calls.push({ params, options });
+          return {
+            items: [...params.membershipSeatAssignmentIds].reverse().map((seatId) => ({ ...summary, seatId })),
+            pageInfo: { mode: 'offset', page: 1, pageSize: 2, totalItems: '2', totalPages: 1, hasMore: false },
+          };
+        },
+      },
+    },
+  });
+  const signal = new AbortController().signal;
+  const result = await service.fetchSeatSummaries({
+    membershipSeatAssignmentIds: ['assignment-1', 'assignment-2', 'assignment-1'],
+    enterpriseOrderId: 'order-1',
+    signal,
+  });
+  assert.deepEqual(result.map((entry) => entry.seatId), ['assignment-1', 'assignment-2']);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].params, {
+    membershipSeatAssignmentIds: ['assignment-1', 'assignment-2'],
+    enterpriseOrderId: 'order-1',
+  });
+  assert.deepEqual(calls[0].options, { signal });
+});
+
+test('seat summary batch rejects invalid input and incomplete responses without retrying per row', async () => {
+  let calls = 0;
+  const service = createEnterpriseAdminSeatConsumptionService({
+    records: {
+      summary: { retrieve: async () => summary },
+      seatSummaries: {
+        list: async (params) => {
+          calls += 1;
+          if (params.membershipSeatAssignmentIds.length === 2) {
+            return {
+              items: [{ ...summary, seatId: params.membershipSeatAssignmentIds[0] }],
+              pageInfo: { mode: 'offset', page: 1, pageSize: 2, totalItems: '1', totalPages: 1, hasMore: false },
+            };
+          }
+          return {
+            items: [{ ...summary, seatId: 'unexpected-seat' }],
+            pageInfo: { mode: 'offset', page: 1, pageSize: 1, totalItems: '1', totalPages: 1, hasMore: false },
+          };
+        },
+      },
+    },
+  });
+  await assert.rejects(
+    service.fetchSeatSummaries({ membershipSeatAssignmentIds: [] }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.fetchSeatSummaries({ membershipSeatAssignmentIds: Array.from({ length: 101 }, (_, index) => `assignment-${index}`) }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.fetchSeatSummaries({ membershipSeatAssignmentIds: ['assignment-1', 'bad seat'] }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(calls, 0);
+  await assert.rejects(
+    service.fetchSeatSummaries({ membershipSeatAssignmentIds: ['assignment-1', 'assignment-2'] }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'INVALID_RESPONSE',
+  );
+  await assert.rejects(
+    service.fetchSeatSummaries({ membershipSeatAssignmentIds: ['assignment-1'] }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'INVALID_RESPONSE',
+  );
+  assert.equal(calls, 2);
+});

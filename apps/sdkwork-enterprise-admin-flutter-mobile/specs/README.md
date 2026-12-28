@@ -4,6 +4,7 @@ Local contracts for `sdkwork-enterprise-admin-flutter-mobile`.
 
 - `component.spec.json` — source-only Flutter application composition, package ports, SDK surfaces, permissions, and verification.
 - `upload.declaration.json` — the authored Drive upload identity projected into core constants by `env:generate`.
+- `performance.spec.json` — Flutter route lazy-loading, release AOT build flags, and first-screen evidence.
 - `../etc/sdkwork.deployment.config.json` — the ten-profile Android runtime materialization index.
 - `../config/components/` — selected IAM, Appbase, and Drive integration settings.
 - `../packages/*/specs/component.spec.json` — core, commons, and shell package contracts.

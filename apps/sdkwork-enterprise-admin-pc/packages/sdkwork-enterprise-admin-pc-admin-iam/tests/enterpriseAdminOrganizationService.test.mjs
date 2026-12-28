@@ -7,8 +7,8 @@ import {
 
 const organization = { id: 'org-1', organizationId: 'org-1', name: '星海科技' };
 const departments = [
-  { id: 'dept-1', departmentId: 'dept-1', organizationId: 'org-1', name: '产品技术中心', parentDepartmentId: null, sortOrder: 0 },
-  { id: 'dept-2', departmentId: 'dept-2', organizationId: 'org-1', name: '平台研发部', parentDepartmentId: 'dept-1', sortOrder: 0 },
+  { id: 'dept-1', departmentId: 'dept-1', organizationId: 'org-1', name: '产品技术中心', parentDepartmentId: null, sortOrder: 0, memberCount: 2 },
+  { id: 'dept-2', departmentId: 'dept-2', organizationId: 'org-1', name: '平台研发部', parentDepartmentId: 'dept-1', sortOrder: 0, memberCount: 2 },
 ];
 const users = [
   { id: 'user-1', username: 'lin', displayName: '林知远', email: 'lin@example.com', phone: '13800000000', status: 'active', lastLoginAt: '2026-11-28T09:00:00Z' },
@@ -16,12 +16,12 @@ const users = [
 ];
 const roster = [
   {
-    membershipId: 'member-1', organizationId: 'org-1', userId: 'user-1', displayName: '林知远', username: 'lin', employeeNo: 'E1001',
+    membershipId: 'member-1', organizationId: 'org-1', userId: 'user-1', userStatus: 'active', lastLoginAt: '2026-11-28T09:00:00Z', displayName: '林知远', username: 'lin', employeeNo: 'E1001',
     departments: [{ departmentId: 'dept-1', isPrimary: true }, { departmentId: 'dept-2', isPrimary: false }],
     positions: [{ positionId: 'pos-1', name: '工程师', departmentId: 'dept-1', isPrimary: true }],
     roles: [{ roleBindingId: 'binding-1', roleId: 'role-1', roleCode: 'org_admin', scopeKind: 'organization', scopeId: 'org-1' }],
   },
-  { membershipId: 'member-2', organizationId: 'org-1', userId: 'user-2', displayName: '周子昂', username: 'zhou', departments: [{ departmentId: 'dept-2' }] },
+  { membershipId: 'member-2', organizationId: 'org-1', userId: 'user-2', userStatus: 'locked', lastLoginAt: '', displayName: '周子昂', username: 'zhou', departments: [{ departmentId: 'dept-2' }] },
 ];
 
 function page(items, pageInfo = {}) {
@@ -52,7 +52,26 @@ function createApis(overrides = {}) {
         async update(id, body) { calls.push(['memberships.departments.update', id, body]); return { membershipId: id }; },
       },
       roster: {
-        async list(params) { calls.push(['roster.list', params]); return page(roster, { page: params?.page ?? 1, pageSize: params?.pageSize ?? 100 }); },
+        async list(params) {
+          calls.push(['roster.list', params]);
+          let items = roster;
+          if (params?.userId !== undefined) {
+            items = items.filter((item) => item.userId === params.userId);
+          }
+          if (params?.userIds !== undefined) {
+            items = items.filter((item) => params.userIds.includes(item.userId));
+          }
+          if (params?.status !== undefined && params.status !== 'all') {
+            items = items.filter((item) => {
+              const status = item.userStatus === 'locked' ? 'locked' : item.userStatus === 'active' ? 'active' : 'inactive';
+              return status === params.status;
+            });
+          }
+          if (params?.excludeDepartmentId !== undefined) {
+            items = items.filter((item) => !item.departments.some((entry) => entry.departmentId === params.excludeDepartmentId));
+          }
+          return page(items, { page: params?.page ?? 1, pageSize: params?.pageSize ?? 100 });
+        },
       },
     },
     users: {
@@ -148,11 +167,13 @@ test('maps IAM organization departments and member counts', async () => {
   const { apis, calls } = createApis();
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listDepartments();
-  // Parent counts aggregate the whole subtree: dept-2's two members are
-  // also counted on dept-1 (user-1 belongs to both, counted once).
+  // Counts are projected by the IAM department list itself (subtree unique
+  // members), so the console never scans the roster to compute them.
   assert.equal(result[0].memberCount, 2);
   assert.equal(result[1].memberCount, 2);
   assert.deepEqual(calls[0], ['departments.list', { organizationId: 'org-1', page: 1, pageSize: 100 }]);
+  assert.equal(calls.filter(([name]) => name === 'roster.list').length, 0);
+  assert.equal(calls.filter(([name]) => name === 'users.list').length, 0);
   assert.ok(calls.every(([name]) => name !== 'organizations.list'));
   assert.ok(calls.every(([, params]) => !('tenantId' in (params ?? {}))));
 });
@@ -181,28 +202,45 @@ test('applies a department template through the backend-owned IAM operation', as
   }]]);
 });
 
-test('uses server roster pagination for unfiltered member queries', async () => {
+test('uses server roster pagination and embedded user projection for member queries', async () => {
   const { apis, calls } = createApis();
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listMembers(query);
   assert.equal(result.total, 2);
   assert.deepEqual(result.items[0].departmentIds, ['dept-1', 'dept-2']);
+  assert.equal(result.items[0].status, 'active');
   assert.equal(result.items[0].lastActiveAt, '2026-11-28T09:00:00Z');
   assert.deepEqual(calls.find(([name]) => name === 'roster.list')[1], {
     organizationId: 'org-1', page: 1, pageSize: 8, departmentId: 'dept-1', includeDescendants: true,
   });
   await port.listMembers(query);
-  assert.equal(calls.filter(([name]) => name === 'users.list').length, 1);
+  assert.equal(calls.filter(([name]) => name === 'users.list').length, 0);
+  assert.equal(calls.filter(([name]) => name === 'roster.list').length, 2);
 });
 
-test('filters status and candidate exclusions before client-side pagination', async () => {
-  const { apis } = createApis();
+test('forwards status and candidate exclusion filters to the server page', async () => {
+  const { apis, calls } = createApis();
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listMembers({ ...query, departmentId: null, status: 'locked', excludeDepartmentId: 'dept-2', pageSize: 1 });
   assert.equal(result.total, 0);
+  const lockedCall = calls.find(([name]) => name === 'roster.list')[1];
+  assert.equal(lockedCall.status, 'locked');
+  assert.equal(lockedCall.excludeDepartmentId, 'dept-2');
+  assert.equal(lockedCall.pageSize, 1);
   const active = await port.listMembers({ ...query, departmentId: null, status: 'active', excludeDepartmentId: 'dept-missing', pageSize: 1 });
   assert.equal(active.total, 1);
   assert.equal(active.items[0].id, 'user-1');
+  const callsBefore = calls.length;
+  await port.listMembers({ ...query, departmentId: null, status: 'active', pageSize: 1 });
+  assert.equal(calls.length, callsBefore + 1);
+  const batch = await port.listMembers({
+    ...query,
+    departmentId: null,
+    userIds: [' user-1 ', 'user-1', 'user-missing'],
+    pageSize: 2,
+  });
+  assert.deepEqual(batch.items.map((member) => member.id), ['user-1']);
+  assert.deepEqual(calls.at(-1)[1].userIds, ['user-1', 'user-missing']);
 });
 
 test('creates a user, organization membership and department assignments through IAM', async () => {
@@ -291,7 +329,7 @@ test('removes only the resolved organization membership and preserves the global
   await port.removeMember('user-1');
 
   assert.deepEqual(calls.find(([name]) => name === 'memberships.list')[1], {
-    organizationId: 'org-1', page: 1, pageSize: 100,
+    organizationId: 'org-1', userId: 'user-1', page: 1, pageSize: 1,
   });
   assert.deepEqual(calls.find(([name]) => name === 'memberships.delete'), ['memberships.delete', 'member-1']);
   assert.ok(!calls.some(([name]) => name === 'users.delete'));
@@ -326,19 +364,27 @@ test('blocks deleting a department subtree while any member remains in it', asyn
     return true;
   });
   assert.ok(!calls.some(([name]) => name === 'departments.delete'));
+  assert.ok(!calls.some(([name]) => name === 'roster.list'));
 });
 
 test('deletes a department subtree deepest-first when no members remain', async () => {
   const { apis, calls } = createApis();
-  apis.organizationMemberships.roster.list = async (params) => { calls.push(['roster.list', params]); return page([]); };
+  apis.departments.list = async (params) => {
+    calls.push(['departments.list', params]);
+    return page(departments.map((department) => ({ ...department, memberCount: 0 })));
+  };
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   await port.removeDepartment('dept-1');
   assert.deepEqual(calls.filter(([name]) => name === 'departments.delete').map(([, id]) => id), ['dept-2', 'dept-1']);
+  assert.ok(!calls.some(([name]) => name === 'roster.list'));
 });
 
 test('maps a concurrent backend assignment conflict to department_has_members', async () => {
   const { apis, calls } = createApis();
-  apis.organizationMemberships.roster.list = async (params) => { calls.push(['roster.list', params]); return page([]); };
+  apis.departments.list = async (params) => {
+    calls.push(['departments.list', params]);
+    return page(departments.map((department) => ({ ...department, memberCount: 0 })));
+  };
   apis.departments.delete = async (id) => {
     calls.push(['departments.delete', id]);
     throw Object.assign(new Error('reassign or remove the active members before deleting this department'), { code: 'iam_department_has_assignments' });

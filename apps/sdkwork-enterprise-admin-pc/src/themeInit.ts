@@ -1,5 +1,5 @@
-import { getConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
-import { initializeConsoleAppearance } from '@sdkwork/enterprise-admin-pc-shell';
+import { getConsoleLocale } from '@sdkwork/enterprise-admin-pc-core/locale';
+import { initializeConsoleAppearance } from '@sdkwork/enterprise-admin-pc-shell/appearance';
 import { appDocumentZhCn } from './i18n/zh-CN/enterprise/app/document.js';
 import { appDocumentEnUs } from './i18n/en-US/enterprise/app/document.js';
 

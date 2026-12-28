@@ -4,6 +4,7 @@ export {
   EnterpriseAdminSeatConsumptionError,
   type EnterpriseAdminSeatConsumptionApis,
   type EnterpriseAdminSeatConsumptionService,
+  type SeatConsumptionBatchQuery,
   type SeatConsumptionCost,
   type SeatConsumptionErrorCode,
   type SeatConsumptionQuery,

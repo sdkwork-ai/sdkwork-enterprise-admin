@@ -75,13 +75,16 @@ interface SeatFilterState {
 const EMPTY_SEAT_FILTERS: SeatFilterState = { q: '', source: 'all', state: 'all' };
 
 export interface TeamSeatUsageSummary {
+  readonly seatId: string;
   readonly points: string;
   readonly requestCount: string;
 }
 
 /** Narrow usage reader injected from the owning CloudRouter summary service. */
 export interface TeamSeatUsageReader {
-  fetchSeatSummary(query: { readonly membershipSeatAssignmentId: string }): Promise<TeamSeatUsageSummary>;
+  fetchSeatSummaries(query: {
+    readonly membershipSeatAssignmentIds: readonly string[];
+  }): Promise<readonly TeamSeatUsageSummary[]>;
 }
 
 type SeatUsageState =
@@ -121,6 +124,7 @@ export function TeamSeatsPage({
   const [overview, setOverview] = useState<TeamSeatOverviewView | null>(null);
   const [subscription, setSubscription] = useState<TeamSubscriptionOverviewView | null>(null);
   const [members, setMembers] = useState<readonly OrganizationMember[]>([]);
+  const [rosterCandidates, setRosterCandidates] = useState<readonly OrganizationMember[]>([]);
   const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
   const [policies, setPolicies] = useState<readonly TeamSeatPolicy[]>([]);
   const [unmet, setUnmet] = useState<readonly TeamSeatUnmetCandidate[]>([]);
@@ -158,6 +162,20 @@ export function TeamSeatsPage({
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<'load' | 'forbidden' | null>(null);
   const [auditDetailTarget, setAuditDetailTarget] = useState<TeamSeatAuditEntry | null>(null);
+
+  // Server-paginated policy, unmet-candidate and blacklist views.
+  const [policyPage, setPolicyPage] = useState(1);
+  const [policyTotal, setPolicyTotal] = useState(0);
+  const [policyHasMore, setPolicyHasMore] = useState(false);
+  const [policiesLoading, setPoliciesLoading] = useState(false);
+  const [unmetPage, setUnmetPage] = useState(1);
+  const [unmetTotal, setUnmetTotal] = useState(0);
+  const [unmetHasMore, setUnmetHasMore] = useState(false);
+  const [unmetLoading, setUnmetLoading] = useState(false);
+  const [blacklistPage, setBlacklistPage] = useState(1);
+  const [blacklistTotal, setBlacklistTotal] = useState(0);
+  const [blacklistHasMore, setBlacklistHasMore] = useState(false);
+  const [blacklistLoading, setBlacklistLoading] = useState(false);
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -259,15 +277,69 @@ export function TeamSeatsPage({
   });
   const effectiveCanExport = capabilities.export && (capabilities.read ? overview?.canExport === true : true);
   const suspendedCount = seats.filter((seat) => seat.state === 'suspended').length;
-  const filteredUnmet = unmetPolicyId.length === 0
-    ? unmet
-    : unmet.filter((candidate) => candidate.policyId === unmetPolicyId);
+  // The unmet list is filtered and paginated by the owning membership API.
+  const filteredUnmet = unmet;
+  const availableSeatTabs: readonly TeamSeatView[] = [
+    'members',
+    ...(canSeeDetails === true ? ['policies' as const] : []),
+    ...(canSeeAudit ? ['audit' as const] : []),
+  ];
+  const activeView: TeamSeatView = view === 'blacklist'
+    ? (capabilities.read ? 'blacklist' : 'members')
+    : availableSeatTabs.includes(view) ? view : 'members';
+  const inBlacklistView = activeView === 'blacklist' && hasSubscription;
+  // Seat rows carry the backend-scoped member identity. Only the visible rows
+  // of the active view (and any explicitly opened member dialog target) need
+  // IAM name projection; fetch those ids in one scoped batch instead of
+  // walking the complete organization roster.
+  const seatsNeedRoster = seats.some((seat) => (
+    [seat.memberName, seat.memberUsername, seat.memberOneId, seat.memberEmail, seat.memberPhone]
+      .every((value) => typeof value !== 'string' || value.trim().length === 0)
+  ));
+  const rosterBatchIds = useMemo(() => {
+    if (!capabilities.read || fullScope !== true || !hasSubscription) return [];
+    const ids = new Set<string>();
+    if (activeView === 'members' && seatsNeedRoster) {
+      for (const seat of seats) ids.add(seat.userId);
+    }
+    if (activeView === 'blacklist') {
+      for (const entry of blacklist) ids.add(entry.userId);
+    }
+    if (activeView === 'policies') {
+      for (const candidate of unmet) ids.add(candidate.userId);
+    }
+    if (activeView === 'audit') {
+      for (const entry of auditItems) {
+        if (entry.userId !== null) ids.add(entry.userId);
+      }
+    }
+    for (const target of [releaseTarget, detailTarget, auditDetailTarget]) {
+      if (target !== null && target.userId !== null) ids.add(target.userId);
+    }
+    return [...ids].filter((id) => id.length > 0).slice(0, 200);
+  }, [
+    activeView,
+    auditDetailTarget,
+    auditItems,
+    blacklist,
+    capabilities.read,
+    detailTarget,
+    fullScope,
+    hasSubscription,
+    releaseTarget,
+    seats,
+    seatsNeedRoster,
+    unmet,
+  ]);
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const departmentById = useMemo(() => new Map(departments.map((department) => [department.id, department])), [departments]);
   const selectedSeatIds = useMemo(() => new Set(selectedSeats.keys()), [selectedSeats]);
   const allPageSelected = seats.length > 0 && seats.every((seat) => selectedSeatIds.has(seat.userId));
   const seatTotalPages = seatTotal > 0 ? Math.max(1, Math.ceil(seatTotal / Math.max(1, seatPageSize))) : 1;
   const auditTotalPages = auditTotal > 0 ? Math.max(1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE)) : 1;
+  const policyTotalPages = policyTotal > 0 ? Math.max(1, Math.ceil(policyTotal / POLICY_PAGE_SIZE)) : 1;
+  const unmetTotalPages = unmetTotal > 0 ? Math.max(1, Math.ceil(unmetTotal / UNMET_PAGE_SIZE)) : 1;
+  const blacklistTotalPages = blacklistTotal > 0 ? Math.max(1, Math.ceil(blacklistTotal / BLACKLIST_PAGE_SIZE)) : 1;
   const blacklistSearchTerm = blacklistQuery.trim().toLowerCase();
   const blacklistSearchPlaceholder = fullScope === true
     ? messages.blacklistSearchPlaceholder
@@ -280,7 +352,7 @@ export function TeamSeatsPage({
   const allFilteredBlacklistSelected = filteredBlacklist.length > 0
     && filteredBlacklist.every((entry) => selectedBlacklist.has(entry.userId));
   const blacklistedUserIds = useMemo(() => new Set(blacklist.map((entry) => entry.userId)), [blacklist]);
-  const blacklistCandidateItems = useMemo(() => members
+  const blacklistCandidateItems = useMemo(() => rosterCandidates
     .filter((member) => !blacklistedUserIds.has(member.id))
     .map((member) => ({
       id: member.id,
@@ -288,7 +360,7 @@ export function TeamSeatsPage({
       description: [member.username, member.email].filter((value) => value.trim().length > 0).join(' · '),
       leading: member.name.trim().charAt(0) || '?',
       searchText: [member.id, member.username, member.email, member.phone].join(' '),
-    })), [blacklistedUserIds, members]);
+    })), [blacklistedUserIds, rosterCandidates]);
 
   const reload = useCallback((): void => {
     setRevision((value) => value + 1);
@@ -342,50 +414,27 @@ export function TeamSeatsPage({
         }
         const allOrganization = nextOverview.managementScope === 'all_organization';
         const readDetails = allOrganization && capabilities.read;
-        const [subscriptionResult, rosterResult, departmentResult, policyResult, unmetResult, blacklistResult] = await Promise.all([
+        const [subscriptionResult, departmentResult] = await Promise.all([
           // Full-organization seat readers get status/expiry enrichment without
           // also holding the generic membership read permission.
           allOrganization
             ? settled(service.getSubscription(), null)
             : Promise.resolve({ ok: false, value: null }),
-          allOrganization
-            ? settled(loadRoster(organizationPort), [] as readonly OrganizationMember[])
-            : Promise.resolve({ ok: true, value: [] as readonly OrganizationMember[] }),
           readDetails
             ? settled(organizationPort.listDepartments(), [] as readonly OrganizationDepartment[])
             : Promise.resolve({ ok: true, value: [] as readonly OrganizationDepartment[] }),
-          readDetails
-            ? settled(loadAllPolicies(service), [] as readonly TeamSeatPolicy[])
-            : Promise.resolve({ ok: true, value: [] as readonly TeamSeatPolicy[] }),
-          readDetails
-            ? settled(loadAllUnmet(service), [] as readonly TeamSeatUnmetCandidate[])
-            : Promise.resolve({ ok: true, value: [] as readonly TeamSeatUnmetCandidate[] }),
-          capabilities.read
-            ? settled(loadAllBlacklist(service), [] as readonly TeamSeatBlacklistEntry[])
-            : Promise.resolve({ ok: true, value: [] as readonly TeamSeatBlacklistEntry[] }),
         ]);
         if (id !== request.current) return;
         setSubscription(subscriptionResult.ok ? subscriptionResult.value : null);
-        setMembers(rosterResult.value);
         setDepartments(departmentResult.value);
         setDepartmentLoadFailed(!departmentResult.ok);
-        setPolicies(policyResult.value);
-        setUnmet(unmetResult.value);
-        setBlacklist(blacklistResult.value);
-        setDetailsError(readDetails && (!policyResult.ok || !unmetResult.ok));
-        setBlacklistError(!blacklistResult.ok);
-        // Every supplemental read (subscription enrichment, roster, departments,
-        // policies, unmet, blacklist) is visible when it fails and retryable
-        // through the page refresh action; a failed read never masquerades as
-        // an empty dataset.
+        // Policy, unmet and blacklist views load one server page on demand in
+        // their own effects (active tab only) instead of walking every page.
+        setDetailsError(false);
+        setBlacklistError(false);
         setEnrichmentError(
           allOrganization
-          && (!subscriptionResult.ok
-            || !rosterResult.ok
-            || !departmentResult.ok
-            || !policyResult.ok
-            || !unmetResult.ok
-            || !blacklistResult.ok),
+          && (!subscriptionResult.ok || !departmentResult.ok),
         );
         const nextSubscription = subscriptionResult.ok ? subscriptionResult.value : null;
         if (nextSubscription !== null) setAutoAssign(nextSubscription.autoAssignSeat);
@@ -398,8 +447,11 @@ export function TeamSeatsPage({
           setMembers([]);
           setDepartments([]);
           setPolicies([]);
+          setPolicyTotal(0);
           setUnmet([]);
+          setUnmetTotal(0);
           setBlacklist([]);
+          setBlacklistTotal(0);
           setForbidden(true);
           setEnrichmentError(false);
         } else {
@@ -417,6 +469,122 @@ export function TeamSeatsPage({
     revision,
     service,
   ]);
+
+  // Resolve only the visible row ids for the active view in one batch.
+  useEffect(() => {
+    if (rosterBatchIds.length === 0) {
+      setMembers([]);
+      return undefined;
+    }
+    let active = true;
+    void organizationPort.listMembers({
+      departmentId: null,
+      includeDescendants: false,
+      keyword: '',
+      status: 'all',
+      userIds: rosterBatchIds,
+      page: 1,
+      pageSize: rosterBatchIds.length,
+    }).then((result) => {
+      if (active) setMembers(result.items);
+    }).catch(() => {
+      if (!active) return;
+      setMembers([]);
+      setEnrichmentError(true);
+    });
+    return () => { active = false; };
+  }, [organizationPort, revision, rosterBatchIds]);
+
+  // The blacklist add dialog searches the active organization roster; load it
+  // only for this explicit action, never for normal seat/policy/audit views.
+  useEffect(() => {
+    if (!blacklistAddOpen || !capabilities.read || fullScope !== true || !hasSubscription) return undefined;
+    let active = true;
+    void loadRoster(organizationPort).then((next) => {
+      if (active) setRosterCandidates(next);
+    }).catch(() => {
+      if (active) setRosterCandidates([]);
+    });
+    return () => { active = false; };
+  }, [blacklistAddOpen, capabilities.read, fullScope, hasSubscription, organizationPort, revision]);
+
+  // Department policies tab: one server page per request (active tab only).
+  useEffect(() => {
+    if (activeView !== 'policies' || !canSeeDetails || !hasSubscription) return undefined;
+    let active = true;
+    setPoliciesLoading(true);
+    setDetailsError(false);
+    void service.listSeatPolicies(policyPage, POLICY_PAGE_SIZE).then((result) => {
+      if (!active) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / Math.max(1, result.pageSize)));
+      setPolicies(result.items);
+      setPolicyTotal(result.total);
+      setPolicyHasMore(result.hasMore ?? result.page < lastPage);
+      if (result.page > lastPage) setPolicyPage(lastPage);
+    }).catch(() => {
+      if (!active) return;
+      setPolicies([]);
+      setPolicyTotal(0);
+      setPolicyHasMore(false);
+      setDetailsError(true);
+    }).finally(() => {
+      if (active) setPoliciesLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeView, canSeeDetails, hasSubscription, policyPage, revision, service]);
+
+  // Unmet candidates: server-filtered by policy and server-paginated.
+  useEffect(() => {
+    if (activeView !== 'policies' || !canSeeDetails || !hasSubscription) return undefined;
+    let active = true;
+    setUnmetLoading(true);
+    void service.listUnmetSeatCandidates(
+      unmetPolicyId.length === 0 ? null : unmetPolicyId,
+      unmetPage,
+      UNMET_PAGE_SIZE,
+    ).then((result) => {
+      if (!active) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / Math.max(1, result.pageSize)));
+      setUnmet(result.items);
+      setUnmetTotal(result.total);
+      setUnmetHasMore(result.hasMore ?? result.page < lastPage);
+      if (result.page > lastPage) setUnmetPage(lastPage);
+    }).catch(() => {
+      if (!active) return;
+      setUnmet([]);
+      setUnmetTotal(0);
+      setUnmetHasMore(false);
+      setDetailsError(true);
+    }).finally(() => {
+      if (active) setUnmetLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeView, canSeeDetails, hasSubscription, unmetPage, unmetPolicyId, revision, service]);
+
+  // Member blacklist view: one server page per request (active view only).
+  useEffect(() => {
+    if (activeView !== 'blacklist' || !capabilities.read || !hasSubscription) return undefined;
+    let active = true;
+    setBlacklistLoading(true);
+    setBlacklistError(false);
+    void service.listSeatBlacklist(blacklistPage, BLACKLIST_PAGE_SIZE).then((result) => {
+      if (!active) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / Math.max(1, result.pageSize)));
+      setBlacklist(result.items);
+      setBlacklistTotal(result.total);
+      setBlacklistHasMore(result.hasMore ?? result.page < lastPage);
+      if (result.page > lastPage) setBlacklistPage(lastPage);
+    }).catch(() => {
+      if (!active) return;
+      setBlacklist([]);
+      setBlacklistTotal(0);
+      setBlacklistHasMore(false);
+      setBlacklistError(true);
+    }).finally(() => {
+      if (active) setBlacklistLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeView, blacklistPage, capabilities.read, hasSubscription, revision, service]);
 
   // True server pagination: only the requested page leaves the browser.
   useEffect(() => {
@@ -466,8 +634,10 @@ export function TeamSeatsPage({
     service,
   ]);
 
-  // Per-seat usage points come from the owning CloudRouter summary endpoint.
-  // Only the visible page is queried; failures stay local to the row.
+  // Per-seat usage points come from the owning CloudRouter batch summary
+  // endpoint: the visible page issues ONE bounded request independent of the
+  // seat count. Failure marks the usage column unavailable without retrying
+  // per row.
   useEffect(() => {
     if (seatUsageReader === null || seats.length === 0) {
       setSeatUsage(new Map());
@@ -477,27 +647,50 @@ export function TeamSeatsPage({
     const assignmentIdOf = (seat: TeamSeatAssignment): string => (
       typeof seat.assignmentId === 'string' ? seat.assignmentId.trim() : ''
     );
-    setSeatUsage(new Map(seats.map((seat) => [
-      assignmentIdOf(seat),
-      assignmentIdOf(seat).length === 0
-        ? { status: 'error' as const }
-        : { status: 'loading' as const },
-    ])));
-    void Promise.all(seats.map(async (seat): Promise<readonly [string, SeatUsageState]> => {
+    const assignmentIds: string[] = [];
+    const initial = new Map<string, SeatUsageState>();
+    for (const seat of seats) {
       const assignmentId = assignmentIdOf(seat);
       if (assignmentId.length === 0) {
         // Legacy or partial membership rows cannot be attributed; never send an
         // empty selector to the CloudRouter summary endpoint.
-        return [assignmentId, { status: 'error' }];
+        initial.set(assignmentId, { status: 'error' });
+        continue;
       }
-      try {
-        const summary = await seatUsageReader.fetchSeatSummary({ membershipSeatAssignmentId: assignmentId });
-        return [assignmentId, { status: 'ready', summary: { points: summary.points, requestCount: summary.requestCount } }];
-      } catch {
-        return [assignmentId, { status: 'error' }];
+      initial.set(assignmentId, { status: 'loading' });
+      if (!assignmentIds.includes(assignmentId)) assignmentIds.push(assignmentId);
+    }
+    setSeatUsage(initial);
+    if (assignmentIds.length === 0) {
+      return () => { active = false; };
+    }
+    void seatUsageReader.fetchSeatSummaries({ membershipSeatAssignmentIds: assignmentIds }).then((summaries) => {
+      if (!active) return;
+      const bySeat = new Map(summaries.map((summary) => [summary.seatId, summary]));
+      const entries = new Map<string, SeatUsageState>();
+      for (const seat of seats) {
+        const assignmentId = assignmentIdOf(seat);
+        const summary = assignmentId.length === 0 ? undefined : bySeat.get(assignmentId);
+        entries.set(
+          assignmentId,
+          assignmentId.length > 0 && summary !== undefined
+            ? {
+                status: 'ready',
+                summary: {
+                  seatId: assignmentId,
+                  points: summary.points,
+                  requestCount: summary.requestCount,
+                },
+              }
+            : { status: 'error' },
+        );
       }
-    })).then((entries) => {
-      if (active) setSeatUsage(new Map(entries));
+      setSeatUsage(entries);
+    }).catch(() => {
+      if (!active) return;
+      const entries = new Map<string, SeatUsageState>();
+      for (const seat of seats) entries.set(assignmentIdOf(seat), { status: 'error' });
+      setSeatUsage(entries);
     });
     return () => { active = false; };
   }, [seatUsageReader, seats]);
@@ -545,7 +738,10 @@ export function TeamSeatsPage({
     const selectedIsAutoPolicy = policies.some(
       (policy) => policy.policyId === unmetPolicyId && policy.allocationType === 'auto',
     );
-    if (!selectedIsAutoPolicy) setUnmetPolicyId('');
+    if (!selectedIsAutoPolicy) {
+      setUnmetPolicyId('');
+      setUnmetPage(1);
+    }
   }, [policies, unmetPolicyId]);
 
   useEffect(() => {
@@ -1067,15 +1263,6 @@ export function TeamSeatsPage({
     </section>
   ) : null;
 
-  const availableSeatTabs: readonly TeamSeatView[] = [
-    'members',
-    ...(canSeeDetails === true ? ['policies' as const] : []),
-    ...(canSeeAudit ? ['audit' as const] : []),
-  ];
-  const activeView: TeamSeatView = view === 'blacklist'
-    ? (capabilities.read ? 'blacklist' : 'members')
-    : availableSeatTabs.includes(view) ? view : 'members';
-  const inBlacklistView = activeView === 'blacklist' && hasSubscription;
   const onSeatTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: TeamSeatView): void => {
     const index = availableSeatTabs.indexOf(current);
     let target: TeamSeatView | undefined;
@@ -1386,6 +1573,8 @@ export function TeamSeatsPage({
                   <strong>{messages.blacklistLoadFailed}</strong>
                   <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
                 </div>
+              ) : blacklistLoading && blacklist.length === 0 ? (
+                <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
               ) : blacklist.length === 0 ? (
                 <div className="ea-table-state"><strong>{messages.blacklistEmpty}</strong><p>{messages.blacklistEmptyHint}</p></div>
               ) : filteredBlacklist.length === 0 ? (
@@ -1456,9 +1645,32 @@ export function TeamSeatsPage({
                   </table>
                 </div>
               )}
-              {!blacklistError && blacklist.length > 0 ? (
+              {!blacklistError && (blacklistLoading || blacklistTotal > 0) ? (
                 <div className="ea-pagination">
-                  <span>{formatCopy(messages.total, { total: filteredBlacklist.length })}</span>
+                  <span>
+                    {formatCopy(messages.total, {
+                      total: blacklistSearchTerm.length > 0 ? filteredBlacklist.length : blacklistTotal,
+                    })}
+                  </span>
+                  <span>{formatCopy(messages.pageLabel, { page: blacklistPage, pages: blacklistTotalPages })}</span>
+                  <div className="ea-pagination-controls">
+                    <button
+                      className="ea-button"
+                      type="button"
+                      disabled={blacklistLoading || blacklistPage <= 1}
+                      onClick={() => { setBlacklistPage((current) => Math.max(1, current - 1)) }}
+                    >
+                      {messages.previousPage}
+                    </button>
+                    <button
+                      className="ea-button"
+                      type="button"
+                      disabled={blacklistLoading || (!blacklistHasMore && blacklistPage >= blacklistTotalPages)}
+                      onClick={() => { setBlacklistPage((current) => current + 1) }}
+                    >
+                      {messages.nextPage}
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </section>
@@ -1873,7 +2085,7 @@ export function TeamSeatsPage({
                     <h3>{messages.policySectionTitle}</h3>
                     <p>{messages.policySectionHint}</p>
                   </div>
-                  <span className="ea-panel-count">{formatCopy(messages.total, { total: policies.length })}</span>
+                  <span className="ea-panel-count">{formatCopy(messages.total, { total: policyTotal })}</span>
                 </div>
                 {canManagePolicies ? (
                   <div className="ea-seat-policy-row">
@@ -1923,7 +2135,9 @@ export function TeamSeatsPage({
                   <div className="ea-message" role="note">{messages.policyDepartmentsEmpty}</div>
                 ) : null}
                 <p className="ea-muted">{messages.policyAllocationHint}</p>
-                {policies.length === 0 ? (
+                {policiesLoading && policies.length === 0 ? (
+                  <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
+                ) : policies.length === 0 ? (
                   <div className="ea-table-state"><strong>{messages.policyEmpty}</strong><p>{messages.policyEmptyHint}</p></div>
                 ) : (
                   <div className="ea-table-scroll">
@@ -1965,6 +2179,29 @@ export function TeamSeatsPage({
                     </table>
                   </div>
                 )}
+                {policiesLoading || policyTotal > 0 ? (
+                  <div className="ea-pagination">
+                    <span>{formatCopy(messages.pageLabel, { page: policyPage, pages: policyTotalPages })}</span>
+                    <div className="ea-pagination-controls">
+                      <button
+                        className="ea-button"
+                        type="button"
+                        disabled={policiesLoading || policyPage <= 1}
+                        onClick={() => { setPolicyPage((current) => Math.max(1, current - 1)) }}
+                      >
+                        {messages.previousPage}
+                      </button>
+                      <button
+                        className="ea-button"
+                        type="button"
+                        disabled={policiesLoading || (!policyHasMore && policyPage >= policyTotalPages)}
+                        onClick={() => { setPolicyPage((current) => current + 1) }}
+                      >
+                        {messages.nextPage}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </section>
 
               <section className="ea-panel" aria-label={messages.unmetTitle}>
@@ -1974,7 +2211,7 @@ export function TeamSeatsPage({
                     <p>{messages.unmetHint}</p>
                   </div>
                   <span className="ea-panel-count">
-                    {formatCopy(messages.unmetCount, { count: filteredUnmet.length })}
+                    {formatCopy(messages.unmetCount, { count: unmetTotal })}
                   </span>
                 </div>
                 <div className="ea-seat-policy-row">
@@ -1983,7 +2220,10 @@ export function TeamSeatsPage({
                     <select
                       aria-label={messages.unmetPolicyFilter}
                       value={unmetPolicyId}
-                      onChange={(event) => { setUnmetPolicyId(event.target.value) }}
+                      onChange={(event) => {
+                        setUnmetPolicyId(event.target.value);
+                        setUnmetPage(1);
+                      }}
                     >
                       <option value="">{messages.unmetAllPolicies}</option>
                       {policies.filter((policy) => policy.allocationType === 'auto').map((policy) => (
@@ -1994,7 +2234,9 @@ export function TeamSeatsPage({
                     </select>
                   </label>
                 </div>
-                {filteredUnmet.length === 0 ? (
+                {unmetLoading && filteredUnmet.length === 0 ? (
+                  <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
+                ) : filteredUnmet.length === 0 ? (
                   <div className="ea-table-state"><strong>{messages.unmetEmpty}</strong><p>{messages.unmetEmptyHint}</p></div>
                 ) : (
                   <div className="ea-table-scroll">
@@ -2020,6 +2262,29 @@ export function TeamSeatsPage({
                     </table>
                   </div>
                 )}
+                {unmetLoading || unmetTotal > 0 ? (
+                  <div className="ea-pagination">
+                    <span>{formatCopy(messages.pageLabel, { page: unmetPage, pages: unmetTotalPages })}</span>
+                    <div className="ea-pagination-controls">
+                      <button
+                        className="ea-button"
+                        type="button"
+                        disabled={unmetLoading || unmetPage <= 1}
+                        onClick={() => { setUnmetPage((current) => Math.max(1, current - 1)) }}
+                      >
+                        {messages.previousPage}
+                      </button>
+                      <button
+                        className="ea-button"
+                        type="button"
+                        disabled={unmetLoading || (!unmetHasMore && unmetPage >= unmetTotalPages)}
+                        onClick={() => { setUnmetPage((current) => current + 1) }}
+                      >
+                        {messages.nextPage}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </section>
           </div>
           ) : null}
@@ -2607,36 +2872,6 @@ async function settled<T>(promise: Promise<T>, fallback: T): Promise<Settled<T>>
   }
 }
 
-async function loadAllPages<T>(
-  fetchPage: (page: number, pageSize: number) => Promise<{ readonly items: readonly T[]; readonly total: number }>,
-  pageSize: number,
-): Promise<readonly T[]> {
-  const collected: T[] = [];
-  let total = Number.POSITIVE_INFINITY;
-  for (let page = 1; collected.length < total; page += 1) {
-    const result = await fetchPage(page, pageSize);
-    collected.push(...result.items);
-    total = result.total;
-    if (result.items.length === 0) break;
-  }
-  return collected;
-}
-
-async function loadAllPolicies(service: EnterpriseAdminTeamSubscriptionService): Promise<readonly TeamSeatPolicy[]> {
-  return loadAllPages((page, pageSize) => service.listSeatPolicies(page, pageSize), POLICY_PAGE_SIZE);
-}
-
-async function loadAllUnmet(service: EnterpriseAdminTeamSubscriptionService): Promise<readonly TeamSeatUnmetCandidate[]> {
-  return loadAllPages(
-    (page, pageSize) => service.listUnmetSeatCandidates(null, page, pageSize),
-    UNMET_PAGE_SIZE,
-  );
-}
-
-async function loadAllBlacklist(service: EnterpriseAdminTeamSubscriptionService): Promise<readonly TeamSeatBlacklistEntry[]> {
-  return loadAllPages((page, pageSize) => service.listSeatBlacklist(page, pageSize), BLACKLIST_PAGE_SIZE);
-}
-
 async function loadRoster(port: OrganizationPort): Promise<readonly OrganizationMember[]> {
   const collected: OrganizationMember[] = [];
   let total = Number.POSITIVE_INFINITY;
@@ -2654,27 +2889,6 @@ async function loadRoster(port: OrganizationPort): Promise<readonly Organization
     if (result.items.length === 0) break;
   }
   return collected;
-}
-
-/**
- * Walks every occupied seat page (page size 200 is the server maximum) so the
- * assign picker excludes seated members outside the current list page/filter.
- * The backend has no assigned-flag projection on the IAM roster; failing the
- * walk keeps the picker closed for selection instead of risking a duplicate
- * DIRECT grant.
- */
-async function loadOccupiedSeatUserIds(
-  service: EnterpriseAdminTeamSubscriptionService,
-): Promise<ReadonlySet<string>> {
-  const ids = new Set<string>();
-  let fetched = 0;
-  for (let page = 1; ; page += 1) {
-    const result = await service.listSeats({ page, pageSize: ROSTER_PAGE_SIZE });
-    for (const seat of result.items) ids.add(seat.userId);
-    fetched += result.items.length;
-    if (result.items.length === 0 || !result.hasMore || fetched >= result.total) break;
-  }
-  return ids;
 }
 
 function resolveShrinkBlocker(input: {
@@ -2858,67 +3072,47 @@ function SeatMemberPickerDialog({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [occupiedUserIds, setOccupiedUserIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [occupiedLoading, setOccupiedLoading] = useState(true);
-  const [occupiedFailed, setOccupiedFailed] = useState(false);
   const [blacklistedUserIds, setBlacklistedUserIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [blacklistLoading, setBlacklistLoading] = useState(true);
-  const [blacklistFailed, setBlacklistFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const search = keyword.trim();
   const searchRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     let active = true;
-    setOccupiedLoading(true);
-    setOccupiedFailed(false);
-    void loadOccupiedSeatUserIds(service).then((ids) => {
-      if (!active) return;
-      setOccupiedUserIds(ids);
-    }).catch(() => {
-      if (!active) return;
-      setOccupiedUserIds(new Set());
-      setOccupiedFailed(true);
-    }).finally(() => {
-      if (active) setOccupiedLoading(false);
-    });
-    return () => { active = false; };
-  }, [revision, service]);
-
-  useEffect(() => {
-    let active = true;
-    setBlacklistLoading(true);
-    setBlacklistFailed(false);
-    void loadAllBlacklist(service).then((entries) => {
-      if (!active) return;
-      setBlacklistedUserIds(new Set(entries.map((entry) => entry.userId)));
-    }).catch(() => {
-      if (!active) return;
-      setBlacklistedUserIds(new Set());
-      setBlacklistFailed(true);
-    }).finally(() => {
-      if (active) setBlacklistLoading(false);
-    });
-    return () => { active = false; };
-  }, [revision, service]);
-
-  useEffect(() => {
-    let active = true;
     const handle = window.setTimeout(() => {
       setLoading(true);
       setFailed(false);
-      void organizationPort.listMembers({
-        departmentId: null,
-        includeDescendants: false,
-        keyword: search,
-        status: 'active',
-        page: 1,
-        pageSize: 100,
-      }).then((result) => {
-        if (active) setMembers(result.items);
-      }).catch(() => {
-        if (active) {
-          setMembers([]);
-          setFailed(true);
+      void (async () => {
+        const result = await organizationPort.listMembers({
+          departmentId: null,
+          includeDescendants: false,
+          keyword: search,
+          status: 'active',
+          page: 1,
+          pageSize: 100,
+        });
+        if (!active) return;
+        const userIds = result.items.map((member) => member.id);
+        let occupiedIds: ReadonlySet<string> = new Set();
+        let blacklistedIds: ReadonlySet<string> = new Set();
+        if (userIds.length > 0) {
+          const [seatPage, blacklistPage] = await Promise.all([
+            service.listSeats({ page: 1, pageSize: 200, userIds }),
+            service.listSeatBlacklist(1, 200, { userIds }),
+          ]);
+          if (!active) return;
+          occupiedIds = new Set(seatPage.items.map((seat) => seat.userId));
+          blacklistedIds = new Set(blacklistPage.items.map((entry) => entry.userId));
         }
+        if (!active) return;
+        setMembers(result.items);
+        setOccupiedUserIds(occupiedIds);
+        setBlacklistedUserIds(blacklistedIds);
+      })().catch(() => {
+        if (!active) return;
+        setMembers([]);
+        setOccupiedUserIds(new Set());
+        setBlacklistedUserIds(new Set());
+        setFailed(true);
       }).finally(() => {
         if (active) setLoading(false);
       });
@@ -2927,7 +3121,7 @@ function SeatMemberPickerDialog({
       active = false;
       window.clearTimeout(handle);
     };
-  }, [organizationPort, revision, search]);
+  }, [organizationPort, revision, search, service]);
 
   return (
     <AccessibleDialog
@@ -2953,9 +3147,9 @@ function SeatMemberPickerDialog({
             placeholder={messages.searchMembers}
           />
         </label>
-        {occupiedLoading || loading || blacklistLoading ? (
+        {loading ? (
           <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
-        ) : occupiedFailed || failed || blacklistFailed ? (
+        ) : failed ? (
           <div className="ea-table-state" role="alert">
             <strong>{messages.loadFailed}</strong>
             <button className="ea-button" type="button" onClick={() => { setRevision((value) => value + 1) }}>{messages.retry}</button>

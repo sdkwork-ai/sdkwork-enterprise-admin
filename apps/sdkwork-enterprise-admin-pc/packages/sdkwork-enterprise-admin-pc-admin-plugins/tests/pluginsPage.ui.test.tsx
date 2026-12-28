@@ -1217,14 +1217,14 @@ describe('plugins page', () => {
     expect(screen.queryByText('Featured main')).toBeNull();
   });
 
-  it('ranks loaded plugin usage from the usage statistics tab', async () => {
+  it('loads plugin usage statistics from one server page and the owning summary', async () => {
     const { service } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Usage statistics' }));
-    expect(await screen.findByText('Loaded 1 of 1 catalog plugins.')).toBeTruthy();
-    expect(screen.getByText('Total usage (loaded)')).toBeTruthy();
+    expect(await screen.findByText('Showing 1 of 1 matching catalog plugins.')).toBeTruthy();
+    expect(screen.getByText('Draft plugins')).toBeTruthy();
     expect((await screen.findAllByText('Workflow assistant')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('12').length).toBeGreaterThan(0);
   });

@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SkillsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { useDialogFocus } from './useDialogFocus.ts';
 import './skillPickerDialog.css';
 

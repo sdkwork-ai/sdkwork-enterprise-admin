@@ -335,6 +335,19 @@ function pageHasMore(result: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
+function pageTotal(result: unknown, fallback: number): number {
+  const record = result as UnknownRecord | null | undefined;
+  const pageInfo = record === null || record === undefined ? undefined : record.pageInfo;
+  if (typeof pageInfo !== 'object' || pageInfo === null) return fallback;
+  const raw = Reflect.get(pageInfo, 'totalItems') ?? Reflect.get(pageInfo, 'total');
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === 'string' && /^\d+$/u.test(raw.trim())) {
+    const parsed = Number(raw.trim());
+    return Number.isSafeInteger(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
 function integrationRecordId(value: unknown): string | undefined {
   const record = asRecord(value);
   return pickString(record, 'id', 'integrationId', 'integration_id');
@@ -352,7 +365,6 @@ export function createEnterpriseAdminOAuthAccountService(
   const resourceAccounts = apis.resourceAccounts;
   const integrations = apis.integrations;
   const SERVER_PAGE_SIZE = 200;
-  const MAX_SERVER_PAGES = 10;
 
   const findIntegration = async (providerCode: string, appId: string): Promise<string | undefined> => {
     const result = await request(() => integrations.list({ page: 1, pageSize: SERVER_PAGE_SIZE, q: providerCode }));
@@ -378,38 +390,27 @@ export function createEnterpriseAdminOAuthAccountService(
     async listAccounts(query) {
       const kind = assertKind(query.kind);
       const page = positiveInteger(query.page, 1);
-      const pageSize = Math.min(100, positiveInteger(query.pageSize, 20));
+      const pageSize = Math.min(200, positiveInteger(query.pageSize, 20));
       const q = query.q?.trim();
-      const collected: EnterpriseAdminOAuthAccount[] = [];
-      let truncated = false;
-
-      for (let serverPage = 1; serverPage <= MAX_SERVER_PAGES; serverPage += 1) {
-        const result = await request(() => resourceAccounts.list(
-          { page: serverPage, pageSize: SERVER_PAGE_SIZE, ...(q === undefined || q.length === 0 ? {} : { q }) },
-          query.signal === undefined ? undefined : { signal: query.signal },
-        ));
-        const items = pageItems(result);
-        for (const raw of items) {
-          const account = normalizeEnterpriseAdminOAuthAccount(raw);
-          if (account.resourceAccountKind !== kind) continue;
-          if (query.enabled !== undefined && account.enabled !== query.enabled) continue;
-          collected.push(account);
-        }
-        const more = pageHasMore(result, items.length >= SERVER_PAGE_SIZE);
-        if (!more || items.length === 0) break;
-        if (serverPage === MAX_SERVER_PAGES) truncated = true;
-      }
-
-      const total = collected.length;
-      const start = (page - 1) * pageSize;
-      const items = collected.slice(start, start + pageSize);
+      const result = await request(() => resourceAccounts.list(
+        {
+          page,
+          pageSize,
+          resourceAccountKind: kind,
+          ...(q === undefined || q.length === 0 ? {} : { q }),
+          ...(query.enabled === undefined ? {} : { enabled: query.enabled ? '1' : '0' }),
+        },
+        query.signal === undefined ? undefined : { signal: query.signal },
+      ));
+      const items = pageItems(result).map(normalizeEnterpriseAdminOAuthAccount);
+      const total = pageTotal(result, items.length);
       return {
         items,
         page,
         pageSize,
         total,
-        hasMore: start + items.length < total,
-        truncated,
+        hasMore: pageHasMore(result, page * pageSize < total),
+        truncated: false,
       };
     },
 

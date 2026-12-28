@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
+import type { OrganizationMember, OrganizationMemberQuery, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
 import type {
   SdkworkCouponRedemptionService,
@@ -790,7 +790,9 @@ describe('TeamSeatsPage', () => {
 
   it('shows each seat usage points and renders the seat consumption detail', async () => {
     const service = createService();
-    const fetchSeatSummary = vi.fn(async () => ({ points: '42.5', requestCount: '3' }));
+    const fetchSeatSummaries = vi.fn(async ({ membershipSeatAssignmentIds }: { membershipSeatAssignmentIds: readonly string[] }) => (
+      membershipSeatAssignmentIds.map((seatId) => ({ seatId, points: '42.5', requestCount: '3' }))
+    ));
     const renderSeatConsumption = vi.fn((seat, displayName) => (
       <div data-testid="seat-consumption-slot">{displayName} · {seat.assignmentId}</div>
     ));
@@ -801,7 +803,7 @@ describe('TeamSeatsPage', () => {
         capabilities={FULL_CAPABILITIES}
         locale="en-US"
         onOpenSubscription={vi.fn()}
-        seatUsageReader={{ fetchSeatSummary }}
+        seatUsageReader={{ fetchSeatSummaries }}
         renderSeatConsumption={renderSeatConsumption}
       />,
     );
@@ -809,7 +811,8 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('42.5')).toBeTruthy();
     expect(screen.getByText('Points used')).toBeTruthy();
     expect(screen.getByText('3 request(s)')).toBeTruthy();
-    expect(fetchSeatSummary).toHaveBeenCalledWith({ membershipSeatAssignmentId: 'assignment-1' });
+    expect(fetchSeatSummaries).toHaveBeenCalledTimes(1);
+    expect(fetchSeatSummaries).toHaveBeenCalledWith({ membershipSeatAssignmentIds: ['assignment-1'] });
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(await screen.findByTestId('seat-consumption-slot')).toBeTruthy();
@@ -820,8 +823,53 @@ describe('TeamSeatsPage', () => {
     );
   });
 
-  it('keeps a failed per-seat usage lookup local to that row', async () => {
+  it('hydrates a multi-row seat page with exactly one batched summary request', async () => {
+    const manySeats = Array.from({ length: 12 }, (_, index) => ({
+      ...seats[0]!,
+      assignmentId: `assignment-${index + 1}`,
+      userId: `user-${index + 1}`,
+      membershipId: `m-${index + 1}`,
+      seatNo: index + 1,
+    }));
+    const service = createService({
+      listSeats: vi.fn(async () => ({
+        items: manySeats,
+        total: manySeats.length,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      })),
+    });
+    const fetchSeatSummaries = vi.fn(async ({ membershipSeatAssignmentIds }: { membershipSeatAssignmentIds: readonly string[] }) => (
+      membershipSeatAssignmentIds.map((seatId, index) => ({
+        seatId,
+        points: String(index + 1),
+        requestCount: String(index + 1),
+      }))
+    ));
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort(
+          manySeats.map((seat) => member(seat.userId, `User ${seat.seatNo}`)),
+        )}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+        seatUsageReader={{ fetchSeatSummaries }}
+      />,
+    );
+
+    expect(await screen.findByText('12')).toBeTruthy();
+    expect(fetchSeatSummaries).toHaveBeenCalledTimes(1);
+    expect(fetchSeatSummaries).toHaveBeenCalledWith({
+      membershipSeatAssignmentIds: manySeats.map((seat) => seat.assignmentId),
+    });
+  });
+
+  it('marks usage unavailable when the batched usage lookup fails without per-row retries', async () => {
     const service = createService();
+    const fetchSeatSummaries = vi.fn(async () => { throw new Error('network'); });
     render(
       <TeamSeatsPage
         service={service}
@@ -829,16 +877,19 @@ describe('TeamSeatsPage', () => {
         capabilities={FULL_CAPABILITIES}
         locale="en-US"
         onOpenSubscription={vi.fn()}
-        seatUsageReader={{ fetchSeatSummary: vi.fn(async () => { throw new Error('network'); }) }}
+        seatUsageReader={{ fetchSeatSummaries }}
       />,
     );
 
     expect(await screen.findByText('Usage unavailable')).toBeTruthy();
     expect(screen.getByText('Alice')).toBeTruthy();
+    expect(fetchSeatSummaries).toHaveBeenCalledTimes(1);
   });
 
   it('never sends an empty seat selector when a membership row lacks its assignment id', async () => {
-    const fetchSeatSummary = vi.fn(async () => ({ points: '9', requestCount: '1' }));
+    const fetchSeatSummaries = vi.fn(async ({ membershipSeatAssignmentIds }: { membershipSeatAssignmentIds: readonly string[] }) => (
+      membershipSeatAssignmentIds.map((seatId) => ({ seatId, points: '9', requestCount: '1' }))
+    ));
     const service = createService({
       listSeats: vi.fn(async () => ({
         items: [{ ...seats[0]!, assignmentId: '' }],
@@ -855,12 +906,12 @@ describe('TeamSeatsPage', () => {
         capabilities={FULL_CAPABILITIES}
         locale="en-US"
         onOpenSubscription={vi.fn()}
-        seatUsageReader={{ fetchSeatSummary }}
+        seatUsageReader={{ fetchSeatSummaries }}
       />,
     );
 
     expect(await screen.findByText('Usage unavailable')).toBeTruthy();
-    expect(fetchSeatSummary).not.toHaveBeenCalled();
+    expect(fetchSeatSummaries).not.toHaveBeenCalled();
   });
 
   it('warns about a legacy flex read value and normalizes the save to strict', async () => {
@@ -922,7 +973,7 @@ describe('TeamSeatsPage', () => {
     expect(service.getSubscription).not.toHaveBeenCalled();
     expect(service.listSeatPolicies).not.toHaveBeenCalled();
     expect(service.listUnmetSeatCandidates).not.toHaveBeenCalled();
-    expect(service.listSeatBlacklist).toHaveBeenCalled();
+    expect(service.listSeatBlacklist).not.toHaveBeenCalled();
     expect(service.listSeatAudit).not.toHaveBeenCalled();
     expect(organizationPort.listMembers).not.toHaveBeenCalled();
     expect(organizationPort.listDepartments).not.toHaveBeenCalled();
@@ -959,6 +1010,7 @@ describe('TeamSeatsPage', () => {
 
     // The scoped blacklist API permits restricted managers to manage their scope.
     openBlacklistView();
+    await waitFor(() => expect(service.listSeatBlacklist).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Reason: policy violation')).toBeTruthy();
     await waitFor(() => expect(
       screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled'),
@@ -1089,6 +1141,37 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByRole('button', { name: 'Create policy' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Change allocation' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Save seat policy' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('loads department policies one server page at a time instead of walking every page', async () => {
+    const secondPolicy = { ...policy, policyId: 'policy-2', departmentId: 'dept-2' };
+    const listSeatPolicies = vi.fn(async (page: number, pageSize: number) => (
+      page === 1
+        ? { items: [policy], total: 250, page: 1, pageSize, hasMore: true }
+        : { items: [secondPolicy], total: 250, page, pageSize, hasMore: page < 3 }
+    ));
+    const service = createService({ listSeatPolicies });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('tab', { name: 'Department policies' });
+    expect(listSeatPolicies).not.toHaveBeenCalled();
+    openSeatTab('Department policies');
+    expect(await screen.findByText('Department seat policies')).toBeTruthy();
+    await waitFor(() => expect(listSeatPolicies).toHaveBeenCalledWith(1, 100));
+    const policiesRegion = screen.getByRole('region', { name: 'Department seat policies' });
+    expect(within(policiesRegion).getByText('Page 1 of 3')).toBeTruthy();
+    fireEvent.click(within(policiesRegion).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(listSeatPolicies).toHaveBeenCalledWith(2, 100));
+    await waitFor(() => expect(within(policiesRegion).getByText('Page 2 of 3')).toBeTruthy());
+    expect(listSeatPolicies).toHaveBeenCalledTimes(2);
   });
 
   it('adds a department policy with validation and changes its allocation type', async () => {
@@ -2244,24 +2327,21 @@ describe('TeamSeatsPage', () => {
     expect(await within(dialog).findByText('Shrunk with no refund')).toBeTruthy();
   });
 
-  it('keeps occupied seats from other server pages visible so a direct source can be added', async () => {
-    const listSeats = vi.fn(async (query: { page?: number; pageSize?: number }) => {
+  it('projects occupied seats for the current roster page without walking every seat page', async () => {
+    const listSeats = vi.fn(async (query: { page?: number; pageSize?: number; userIds?: readonly string[] }) => {
       if (query.pageSize === 200) {
-        if (query.page === 2) {
-          return {
-            items: [{ ...seats[0], userId: 'user-2', seatNo: 2 }],
-            total: 2,
-            page: 2,
-            pageSize: 200,
-            hasMore: false,
-          };
-        }
+        const requested = query.userIds ?? [];
+        const items = requested.flatMap((userId, index) => (
+          userId === 'user-1' || userId === 'user-2'
+            ? [{ ...seats[0], userId, seatNo: index + 1 }]
+            : []
+        ));
         return {
-          items: [seats[0]],
-          total: 2,
+          items,
+          total: items.length,
           page: 1,
           pageSize: 200,
-          hasMore: true,
+          hasMore: false,
         };
       }
       return {
@@ -2296,10 +2376,15 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).getAllByText(
       'Already holds a seat; adding a direct source consumes no new seat.',
     )).toHaveLength(2);
-    expect(listSeats).toHaveBeenCalledWith({ page: 2, pageSize: 200 });
+    expect(listSeats).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 200,
+      userIds: ['user-1', 'user-2', 'user-3'],
+    });
+    expect(listSeats.mock.calls.filter(([query]) => query?.pageSize === 200)).toHaveLength(1);
   });
 
-  it('keeps the assign picker loading until the occupied-seat walk resolves, then offers a direct source', async () => {
+  it('keeps the assign picker loading until the member-scoped seat projection resolves, then offers a direct source', async () => {
     type SeatPage = {
       readonly items: readonly (typeof seats)[number][];
       readonly total: number;
@@ -2307,21 +2392,10 @@ describe('TeamSeatsPage', () => {
       readonly pageSize: number;
       readonly hasMore: boolean;
     };
-    let resolveWalk: (value: SeatPage) => void = () => undefined;
-    const walk = new Promise<SeatPage>((resolve) => { resolveWalk = resolve; });
-    let walkCalls = 0;
+    let resolveProjection: (value: SeatPage) => void = () => undefined;
+    const projection = new Promise<SeatPage>((resolve) => { resolveProjection = resolve; });
     const listSeats = vi.fn(async (query: { page?: number; pageSize?: number }) => {
-      if (query.pageSize === 200) {
-        walkCalls += 1;
-        if (walkCalls === 1) return walk;
-        return {
-          items: [{ ...seats[0]!, userId: 'user-2', seatNo: 2 }],
-          total: 2,
-          page: 2,
-          pageSize: 200,
-          hasMore: false,
-        };
-      }
+      if (query.pageSize === 200) return projection;
       return {
         items: [seats[0]!],
         total: 1,
@@ -2348,14 +2422,19 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Assign seat' }));
     const dialog = await screen.findByRole('dialog');
-    // Let the roster response arrive while the occupied-seat walk is still pending.
+    // Let the roster response arrive while the member-scoped seat projection is still pending.
     await waitFor(() => expect(organizationPort.listMembers).toHaveBeenCalled());
+    await waitFor(() => expect(listSeats).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 200,
+      userIds: ['user-1', 'user-2', 'user-3'],
+    }));
     await act(async () => { await Promise.resolve(); });
     expect(within(dialog).getByRole('status')).toBeTruthy();
     expect(within(dialog).queryByText('Carol')).toBeNull();
 
     await act(async () => {
-      resolveWalk({
+      resolveProjection({
         items: [seats[0]!, { ...seats[0]!, userId: 'user-2', seatNo: 2 }],
         total: 2,
         page: 1,
@@ -2533,6 +2612,65 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).queryByRole('button', { name: 'Download CSV' })).toBeNull();
   });
 
+  it('hydrates blacklist row names from the visible user-id batch without walking the full roster', async () => {
+    const names: Record<string, string> = {
+      'user-1': 'Seat Member',
+      'user-4': 'Alice Black',
+      'user-5': 'Bob Black',
+    };
+    const listMembers = vi.fn(async (query: OrganizationMemberQuery) => {
+      if (query.userIds === undefined) throw new Error('full roster walk is not allowed');
+      return {
+        items: query.userIds.map((id) => member(id, names[id] ?? id)),
+        total: query.userIds.length,
+        page: 1,
+        pageSize: query.pageSize,
+      };
+    });
+    const service = createService({
+      listSeatBlacklist: vi.fn(async () => ({
+        items: [
+          { ...blacklistEntry, userId: 'user-4', reason: 'policy violation' },
+          { ...blacklistEntry, userId: 'user-5', reason: null },
+        ],
+        total: 2,
+        page: 1,
+        pageSize: 100,
+        hasMore: false,
+      })),
+    });
+    const organizationPort = {
+      ...createOrganizationPort([]),
+      listMembers,
+    } as unknown as OrganizationPort;
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={organizationPort}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    expect(await screen.findByText('Seat Member')).toBeTruthy();
+    await waitFor(() => expect(listMembers).toHaveBeenCalledWith(expect.objectContaining({
+      userIds: ['user-1'],
+      page: 1,
+      pageSize: 1,
+    })));
+    openBlacklistView();
+    expect(await screen.findByText('Alice Black')).toBeTruthy();
+    expect(screen.getByText('Bob Black')).toBeTruthy();
+    await waitFor(() => expect(listMembers).toHaveBeenCalledWith(expect.objectContaining({
+      userIds: ['user-4', 'user-5'],
+      page: 1,
+      pageSize: 2,
+    })));
+    expect(listMembers.mock.calls.every(([query]) => query.userIds !== undefined)).toBe(true);
+  });
+
   it('opens the blacklist as its own view with search, export, bulk remove and a header add dialog', async () => {
     const entries = [
       { ...blacklistEntry, userId: 'user-4', reason: 'policy violation' },
@@ -2558,8 +2696,8 @@ describe('TeamSeatsPage', () => {
     openBlacklistView();
     expect(await screen.findByRole('heading', { name: 'Member blacklist' })).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByText('Alice')).toBeTruthy();
-    expect(screen.getByText('Bob')).toBeTruthy();
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(await screen.findByText('Bob')).toBeTruthy();
     expect(screen.getByText('Reason: policy violation')).toBeTruthy();
     expect(screen.getByText('2 in total')).toBeTruthy();
 

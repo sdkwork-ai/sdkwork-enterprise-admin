@@ -2374,8 +2374,10 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
   readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
 }) {
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
-  const [loaded, setLoaded] = useState<readonly EnterprisePlugin[] | null>(null);
-  const [total, setTotal] = useState(0);
+  const [result, setResult] = useState<EnterpriseAdminPluginsPage | null>(null);
+  const [summary, setSummary] = useState<EnterprisePluginSummary | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<PluginsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
@@ -2386,20 +2388,17 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
     let current = true;
     setLoading(true);
     setError(null);
-    void (async (): Promise<void> => {
-      const collected: EnterprisePlugin[] = [];
-      let reportedTotal = 0;
-      for (let page = 1; page <= 5; page += 1) {
-        const next = await service.listPlugins({ page, pageSize: 200, signal: controller.signal });
-        reportedTotal = next.total;
-        collected.push(...next.items);
-        if (collected.length >= next.total || next.items.length === 0) break;
-      }
-      if (current && !controller.signal.aborted) {
-        setLoaded(collected);
-        setTotal(reportedTotal);
-      }
-    })().catch((reason: unknown) => {
+    const category = categoryFilter.length > 0 ? { categoryCode: categoryFilter } : {};
+    void Promise.all([
+      service.listPlugins({ page, pageSize, ...category, signal: controller.signal }),
+      service.retrievePluginSummary({ ...category, signal: controller.signal }),
+    ]).then(([next, nextSummary]) => {
+      if (!current || controller.signal.aborted) return;
+      setResult(next);
+      setSummary(nextSummary);
+      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
+      if (next.page > lastPage) setPage(lastPage);
+    }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setError({ reason });
     }).finally(() => {
       if (current && !controller.signal.aborted) setLoading(false);
@@ -2408,17 +2407,16 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
       current = false;
       controller.abort();
     };
-  }, [revision, service]);
+  }, [categoryFilter, page, pageSize, revision, service]);
 
-  const rows = [...(loaded ?? [])]
-    .filter((plugin) => categoryFilter.length === 0 || plugin.categoryCode === categoryFilter)
-    .sort((a, b) => pluginUsageCount(b) - pluginUsageCount(a));
-  const allLoaded = loaded ?? [];
-  const stats = [
-    { label: messages.statsLoadedPlugins, value: allLoaded.length },
-    { label: messages.statsActivePlugins, value: allLoaded.filter((plugin) => plugin.status === 'active').length },
-    { label: messages.statsFeaturedPlugins, value: allLoaded.filter((plugin) => plugin.featured).length },
-    { label: messages.statsTotalUsage, value: allLoaded.reduce((sum, plugin) => sum + pluginUsageCount(plugin), 0) },
+  const rows = result?.items ?? [];
+  const total = result?.total ?? summary?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const stats = summary === null ? [] : [
+    { label: messages.statsLoadedPlugins, value: summary.total },
+    { label: messages.statsActivePlugins, value: summary.active },
+    { label: messages.statsFeaturedPlugins, value: summary.featured },
+    { label: messages.statsDraftPlugins, value: summary.draft },
   ];
 
   return (
@@ -2427,15 +2425,15 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
       <div className="ea-table-toolbar">
         <label className="ea-select-field">
           <span>{messages.category}</span>
-          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+          <select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(1); }}>
             <option value="">{messages.allCategories}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.categoryCode}>{pluginCategoryDisplayName(category, locale)}</option>
             ))}
           </select>
         </label>
-        {loaded !== null ? (
-          <span className="ea-panel-muted">{formatMessage(messages.statsLoadedHint, { loaded: formatNumber(loaded.length), total: formatNumber(total) })}</span>
+        {result !== null ? (
+          <span className="ea-panel-muted">{formatMessage(messages.statsLoadedHint, { loaded: formatNumber(rows.length), total: formatNumber(total) })}</span>
         ) : null}
       </div>
       <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.usageStatsTab}>
@@ -2456,44 +2454,57 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
       ) : rows.length === 0 ? (
         <div className="ea-plugins-state"><p>{messages.statsEmpty}</p></div>
       ) : (
-        <div className="ea-table-scroll">
-          <table className="ea-table ea-plugins-usage-table">
-            <thead>
-              <tr>
-                <th>{messages.name}</th>
-                <th>{messages.category}</th>
-                <th>{messages.status}</th>
-                <th>{messages.usageCount}</th>
-                <th className="ea-action-cell">{messages.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((plugin) => (
-                <tr key={plugin.id}>
-                  <td>
-                    <span className="ea-plugins-identity">
-                      <PluginAvatar plugin={plugin} />
-                      <span className="ea-plugins-name">
-                        <strong>{plugin.name}</strong>
-                        <small title={plugin.pluginKey}>{plugin.pluginKey}</small>
-                      </span>
-                    </span>
-                  </td>
-                  <td>{pluginCategoryLabel(categories, plugin.categoryCode, messages, locale)}</td>
-                  <td>
-                    <span className={`ea-status-badge is-${plugin.status === 'active' ? 'active' : 'inactive'}`}>
-                      <i />{pluginStatusLabel(plugin.status, messages)}
-                    </span>
-                  </td>
-                  <td>{formatNumber(pluginUsageCount(plugin))}</td>
-                  <td className="ea-action-cell">
-                    <button type="button" onClick={() => onOpenPlugin(plugin)}>{messages.open}</button>
-                  </td>
+        <>
+          <div className="ea-table-scroll">
+            <table className="ea-table ea-plugins-usage-table">
+              <thead>
+                <tr>
+                  <th>{messages.name}</th>
+                  <th>{messages.category}</th>
+                  <th>{messages.status}</th>
+                  <th>{messages.usageCount}</th>
+                  <th className="ea-action-cell">{messages.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((plugin) => (
+                  <tr key={plugin.id}>
+                    <td>
+                      <span className="ea-plugins-identity">
+                        <PluginAvatar plugin={plugin} />
+                        <span className="ea-plugins-name">
+                          <strong>{plugin.name}</strong>
+                          <small title={plugin.pluginKey}>{plugin.pluginKey}</small>
+                        </span>
+                      </span>
+                    </td>
+                    <td>{pluginCategoryLabel(categories, plugin.categoryCode, messages, locale)}</td>
+                    <td>
+                      <span className={`ea-status-badge is-${plugin.status === 'active' ? 'active' : 'inactive'}`}>
+                        <i />{pluginStatusLabel(plugin.status, messages)}
+                      </span>
+                    </td>
+                    <td>{formatNumber(pluginUsageCount(plugin))}</td>
+                    <td className="ea-action-cell">
+                      <button type="button" onClick={() => onOpenPlugin(plugin)}>{messages.open}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={result?.page ?? page}
+            pageSize={result?.pageSize ?? pageSize}
+            total={total}
+            totalPages={totalPages}
+            loading={loading}
+            messages={messages}
+            locale={locale}
+            onPage={setPage}
+            onPageSize={(size) => { setPageSize(size); setPage(1); }}
+          />
+        </>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
-import type { H5SdkClients } from './sdk/clients.js';
+import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 
 /** The Drive SDK surface consumed by the framework-neutral files port. */
-export type DriveFilesClient = Pick<H5SdkClients['drive'], 'drive'>;
+export type DriveFilesClient = Pick<SdkworkDriveAppClient, 'drive'>;
 
 type DriveSdkApi = DriveFilesClient['drive'];
 type DriveNodePage = Awaited<ReturnType<DriveSdkApi['nodes']['list']>>;

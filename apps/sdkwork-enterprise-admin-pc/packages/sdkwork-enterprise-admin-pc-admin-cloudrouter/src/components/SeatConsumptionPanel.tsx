@@ -2,8 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import {
   EnterpriseAdminSeatConsumptionError,
-  type EnterpriseAdminSeatConsumptionService,
   type SeatConsumptionSummary,
+  type SeatConsumptionSummaryReader,
 } from '../services/seatConsumptionService.ts';
 import { seatConsumptionMessages } from '../i18n.ts';
 
@@ -17,7 +17,7 @@ export interface SeatConsumptionTarget {
 }
 
 export interface SeatConsumptionPanelProps {
-  readonly service: EnterpriseAdminSeatConsumptionService;
+  readonly service: SeatConsumptionSummaryReader;
   readonly target: SeatConsumptionTarget;
   readonly locale: ConsoleLocale;
   readonly onClose?: () => void;

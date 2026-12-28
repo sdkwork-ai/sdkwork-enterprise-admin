@@ -1630,12 +1630,14 @@ describe('expert catalog page', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Publish to public market' }));
     await waitFor(() => expect(publishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
     expect(await screen.findByText('Published to the public market.')).toBeTruthy();
+    await waitFor(() => expect(listPublicMarketExpertPublications).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((screen.getByRole('button', { name: 'More actions' }) as HTMLButtonElement).disabled).toBe(false));
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpublish from public market' }));
     await waitFor(() => expect(unpublishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
     expect(await screen.findByText('Unpublished from the public market.')).toBeTruthy();
+    await waitFor(() => expect(listPublicMarketExpertPublications).toHaveBeenCalledTimes(3));
     await waitFor(() => expect((screen.getByRole('button', { name: 'More actions' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Publish to public market' })).toBeTruthy();

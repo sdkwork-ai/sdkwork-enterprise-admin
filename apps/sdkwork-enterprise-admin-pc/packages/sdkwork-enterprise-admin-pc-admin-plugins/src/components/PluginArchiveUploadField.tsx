@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { PluginsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { formatByteSize } from '../pluginsArtifactForm.ts';
 
 export interface PluginArchiveUploadFieldProps {

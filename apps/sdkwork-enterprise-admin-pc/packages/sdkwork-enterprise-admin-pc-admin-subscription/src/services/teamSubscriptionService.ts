@@ -91,11 +91,18 @@ export interface TeamSeatListFilter {
   /** Only seats with an active claim of this source type. */
   readonly source?: TeamSeatSource | null;
   readonly state?: TeamSeatState | null;
+  /** Project only these member ids (server-scoped, at most 200). */
+  readonly userIds?: readonly string[];
 }
 
 export interface TeamSeatListQuery extends TeamSeatListFilter {
   readonly page?: number;
   readonly pageSize?: number;
+}
+
+export interface TeamSeatBlacklistFilter {
+  /** Project only these member ids (server-scoped, at most 200). */
+  readonly userIds?: readonly string[];
 }
 
 export interface TeamSeatExportInput {
@@ -179,7 +186,7 @@ export interface EnterpriseAdminTeamSubscriptionService {
   deleteSeatPolicy(policyId: string, disposition: TeamSeatPolicyDeleteDisposition): Promise<TeamSeatPolicyDeleteResult>;
   /** Deterministic unmet candidates of auto policies. */
   listUnmetSeatCandidates(policyId: string | null, page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatUnmetCandidate>>;
-  listSeatBlacklist(page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatBlacklistEntry>>;
+  listSeatBlacklist(page: number, pageSize: number, filter?: TeamSeatBlacklistFilter): Promise<TeamSeatOwnedPage<TeamSeatBlacklistEntry>>;
   addSeatBlacklist(userId: string, reason?: string): Promise<TeamSeatBlacklistEntry>;
   removeSeatBlacklist(userId: string): Promise<void>;
   /** Scoped server-generated CSV export (never fabricated by the console). */
@@ -306,12 +313,14 @@ export function createEnterpriseAdminTeamSubscriptionService(
       const q = query.q?.trim() ?? '';
       const source = optionalSeatSource(query.source);
       const state = optionalSeatState(query.state);
+      const userIds = seatUserIdsFilter(query.userIds);
       const result = await memberships.teamSeats.list({
         page: safePage,
         pageSize: safePageSize,
         ...(q.length > 0 ? { q } : {}),
         ...(source === undefined ? {} : { source }),
         ...(state === undefined ? {} : { state }),
+        ...(userIds.length > 0 ? { userIds } : {}),
       });
       const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
       const page = result.pageInfo?.page ?? safePage;
@@ -498,10 +507,15 @@ export function createEnterpriseAdminTeamSubscriptionService(
       };
     },
 
-    async listSeatBlacklist(page, pageSize) {
+    async listSeatBlacklist(page, pageSize, filter) {
       const safePage = positivePage(page);
       const safePageSize = positivePageSize(pageSize);
-      const result = await memberships.teamSeatBlacklist.list({ page: safePage, pageSize: safePageSize });
+      const userIds = seatUserIdsFilter(filter?.userIds);
+      const result = await memberships.teamSeatBlacklist.list({
+        page: safePage,
+        pageSize: safePageSize,
+        ...(userIds.length > 0 ? { userIds } : {}),
+      });
       const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
       const resolvedPage = result.pageInfo?.page ?? safePage;
       const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
@@ -744,6 +758,20 @@ function optionalSeatState(value: TeamSeatState | null | undefined): TeamSeatSta
     throw new Error('The seat state filter is invalid.');
   }
   return value;
+}
+
+function seatUserIdsFilter(values: readonly string[] | undefined): string[] {
+  if (values === undefined) return [];
+  const unique: string[] = [];
+  for (const value of values) {
+    const id = value.trim();
+    if (id.length === 0 || unique.includes(id)) continue;
+    if (unique.length >= 200) {
+      throw new Error('The seat user filter accepts at most 200 member ids.');
+    }
+    unique.push(id);
+  }
+  return unique;
 }
 
 function uniqueUserIds(values: readonly string[]): string[] {

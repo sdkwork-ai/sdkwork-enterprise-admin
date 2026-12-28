@@ -15,13 +15,18 @@ import {
   type H5SessionService,
 } from '@sdkwork/enterprise-admin-h5-core';
 
+export interface EnterpriseAdminH5DriveRuntime {
+  readonly filesPort: DriveFilesPort;
+  readonly uploadPort: DriveUploadPort;
+}
+
 export interface EnterpriseAdminH5Runtime {
   readonly config: H5RuntimeConfig;
   readonly clients: H5SdkClients;
   readonly sessionService: H5SessionService;
-  readonly filesPort: DriveFilesPort;
-  readonly uploadPort: DriveUploadPort;
   readonly routes: typeof ENTERPRISE_ADMIN_H5_ROUTES;
+  /** Lazily composes the Drive feature runtime when the Drive route opens. */
+  ensureDriveRuntime(): Promise<EnterpriseAdminH5DriveRuntime>;
 }
 
 export class H5CompositionError extends Error {
@@ -60,12 +65,27 @@ export async function createEnterpriseAdminH5Runtime(): Promise<EnterpriseAdminH
   });
   await sessionService.restore();
 
+  let driveRuntimePromise: Promise<EnterpriseAdminH5DriveRuntime> | null = null;
+  const ensureDriveRuntime = (): Promise<EnterpriseAdminH5DriveRuntime> => {
+    if (driveRuntimePromise === null) {
+      driveRuntimePromise = clients.ensureDriveClient()
+        .then((drive) => ({
+          filesPort: createDriveFilesPort(drive),
+          uploadPort: createDriveUploadPort(drive, resolveUploadAttribution()),
+        }))
+        .catch((error: unknown) => {
+          driveRuntimePromise = null;
+          throw error;
+        });
+    }
+    return driveRuntimePromise;
+  };
+
   return {
     config,
     clients,
     sessionService,
-    filesPort: createDriveFilesPort(clients.drive),
-    uploadPort: createDriveUploadPort(clients.drive, resolveUploadAttribution()),
     routes: ENTERPRISE_ADMIN_H5_ROUTES,
+    ensureDriveRuntime,
   };
 }

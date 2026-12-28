@@ -89,16 +89,16 @@ interface SessionServiceHandlers {
 function createSessionService(handlers: SessionServiceHandlers = {}) {
   const listSessions = vi.fn(async (query: EnterpriseAdminSessionListQuery): Promise<EnterpriseAdminSessionPage> => handlers.listSessions
     ? handlers.listSessions(query)
-    : { items: [session], total: 1, page: query.page, pageSize: query.pageSize });
+    : { items: [session], nextCursor: null, hasMore: false });
   const retrieveSession = vi.fn(async (agentId: string, sessionId: string, signal?: AbortSignal): Promise<EnterpriseAdminSessionSummary> => handlers.retrieveSession
     ? handlers.retrieveSession(agentId, sessionId, signal)
     : { ...session, sessionId });
   const listSessionItems = vi.fn(async (agentId: string, sessionId: string, query: EnterpriseAdminSessionItemListQuery): Promise<EnterpriseAdminSessionItemPage> => handlers.listSessionItems
     ? handlers.listSessionItems(agentId, sessionId, query)
-    : { items: [item], total: 1, page: query.page, pageSize: query.pageSize });
+    : { items: [item], nextCursor: null, hasMore: false });
   const listTurns = vi.fn(async (agentId: string, sessionId: string, query: EnterpriseAdminTurnListQuery): Promise<EnterpriseAdminTurnPage> => handlers.listTurns
     ? handlers.listTurns(agentId, sessionId, query)
-    : { items: [turn], total: 1, page: query.page, pageSize: query.pageSize });
+    : { items: [turn], nextCursor: null, hasMore: false });
   const service: EnterpriseAdminAgentsSessionService = { listSessions, retrieveSession, listSessionItems, listTurns };
   return { service, listSessions, retrieveSession, listSessionItems, listTurns };
 }
@@ -121,7 +121,7 @@ describe('conversation logs page', () => {
 
     await loadAgentScope(listSessions);
 
-    expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-1', page: 1, pageSize: 20 }));
+    expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-1', pageSize: 20 }));
     expect(await screen.findByText('sess-1')).toBeTruthy();
     const table = screen.getByRole('table');
     expect(within(table).getByText('user-1')).toBeTruthy();
@@ -135,20 +135,17 @@ describe('conversation logs page', () => {
     await loadAgentScope(listSessions);
 
     fireEvent.change(screen.getByLabelText('Session status'), { target: { value: 'closed' } });
-    await waitFor(() => expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'closed', page: 1 })));
+    await waitFor(() => expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'closed' })));
 
     fireEvent.change(screen.getByLabelText('Search sessions'), { target: { value: ' billing ' } });
-    await waitFor(() => expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'billing', page: 1 })));
+    await waitFor(() => expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'billing' })));
   });
 
   it('opens a detail drawer with session metadata plus paged items and turns', async () => {
     const { service, listSessions, retrieveSession, listSessionItems, listTurns } = createSessionService({
-      listSessionItems: async (_agentId, _sessionId, query) => ({
-        items: query.page === 1 ? [item] : [],
-        total: 21,
-        page: query.page,
-        pageSize: query.pageSize,
-      }),
+      listSessionItems: async (_agentId, _sessionId, query) => query.cursor === 'items-page-2'
+        ? { items: [], nextCursor: null, hasMore: false }
+        : { items: [item], nextCursor: 'items-page-2', hasMore: true },
     });
     render(<ConversationLogsPage locale="en-US" service={service} />);
     await loadAgentScope(listSessions);
@@ -157,8 +154,8 @@ describe('conversation logs page', () => {
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(retrieveSession).toHaveBeenCalledWith('agent-1', 'sess-1', expect.any(AbortSignal)));
-    expect(listSessionItems).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 20 }));
-    expect(listTurns).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(listSessionItems).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ pageSize: 20 }));
+    expect(listTurns).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ pageSize: 20 }));
     expect(within(dialog).getByText('Session metadata')).toBeTruthy();
     expect(await within(dialog).findByText('How do I invite a member?')).toBeTruthy();
     expect(within(dialog).getByText('User input')).toBeTruthy();
@@ -167,7 +164,7 @@ describe('conversation logs page', () => {
     expect(within(dialog).getByText(/enterprise-default/u)).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next session items page' }));
-    await waitFor(() => expect(listSessionItems).toHaveBeenLastCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 2 })));
+    await waitFor(() => expect(listSessionItems).toHaveBeenLastCalledWith('agent-1', 'sess-1', expect.objectContaining({ cursor: 'items-page-2', pageSize: 20 })));
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

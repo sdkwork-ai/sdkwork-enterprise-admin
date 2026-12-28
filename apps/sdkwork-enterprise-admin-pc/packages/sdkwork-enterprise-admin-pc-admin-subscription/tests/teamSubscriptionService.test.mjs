@@ -677,10 +677,12 @@ test('pages department policies, unmet candidates and the blacklist', async () =
   assert.equal(unmet.items[0].reason, 'capacity_exhausted');
   const blacklist = await service.listSeatBlacklist(1, 100);
   assert.equal(blacklist.items[0].userId, 'user-4');
+  await service.listSeatBlacklist(1, 100, { userIds: [' user-4 ', 'user-4'] });
   assert.deepEqual(apis.calls, [
     ['listSeatPolicies', { page: 2, pageSize: 50 }],
     ['listUnmetSeatCandidates', { policyId: 'policy-1', page: 1, pageSize: 100 }],
     ['listSeatBlacklist', { page: 1, pageSize: 100 }],
+    ['listSeatBlacklist', { page: 1, pageSize: 100, userIds: ['user-4'] }],
   ]);
 });
 
@@ -734,7 +736,7 @@ test('reads a 403 permission failure from the generated SDK error shape', async 
   assert.equal(isTeamSeatPermissionError(new Error('network')), false);
 });
 
-test('passes the server-side seat q/source/state filters and page through teamSeats.list', async () => {
+test('passes the server-side seat q/source/state/userIds filters and page through teamSeats.list', async () => {
   const apis = createApis();
   const service = createEnterpriseAdminTeamSubscriptionService(apis);
   const page = await service.listSeats({
@@ -743,6 +745,7 @@ test('passes the server-side seat q/source/state filters and page through teamSe
     q: '  ali  ',
     source: 'dept_login',
     state: 'suspended',
+    userIds: [' user-1 ', 'user-1', 'user-2'],
   });
   assert.equal(page.total, 1);
   assert.equal(page.page, 3);
@@ -753,11 +756,16 @@ test('passes the server-side seat q/source/state filters and page through teamSe
     q: 'ali',
     source: 'dept_login',
     state: 'suspended',
+    userIds: ['user-1', 'user-2'],
   }]);
-  await service.listSeats({ page: 1, pageSize: 20, q: '', source: null, state: null });
+  await service.listSeats({ page: 1, pageSize: 20, q: '', source: null, state: null, userIds: [] });
   assert.deepEqual(apis.calls[1], ['listSeats', { page: 1, pageSize: 20 }]);
   await assert.rejects(() => service.listSeats({ page: 1, source: 'api' }), /source filter/u);
   await assert.rejects(() => service.listSeats({ page: 1, state: 'revoked' }), /state filter/u);
+  await assert.rejects(
+    () => service.listSeats({ page: 1, userIds: Array.from({ length: 201 }, (_, index) => `user-${index}`) }),
+    /at most 200/u,
+  );
 });
 
 test('uses the server hasMore/total pageInfo instead of a local page cap', async () => {

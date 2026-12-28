@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import {
   formatCatalogItemMessage,
   type CatalogItemPickerLabels,
-} from './i18n/catalogItemPickerLabels.ts';
+} from './labels/catalogItemPickerLabels.ts';
 import './catalogItemPicker.css';
 
 /**

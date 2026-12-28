@@ -1,3 +1,5 @@
+import { readSystemDarkMode } from './theme.ts';
+
 export type ConsoleThemeMode = 'light' | 'dark' | 'system';
 export type ConsoleBackgroundType = 'solid' | 'gradient' | 'image';
 
@@ -118,12 +120,6 @@ export function persistConsoleAppearance(storage: ConsoleAppearanceStorage, appe
   } catch {
     return;
   }
-}
-
-export function readSystemDarkMode(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-color-scheme: dark)').matches
-    : false;
 }
 
 export function resolveConsoleThemeMode(mode: ConsoleThemeMode, systemDark: boolean): 'light' | 'dark' {

@@ -3,14 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f4f7fc" />
     <meta name="description" content="企业管理控制台，统一管理成员、AI 资源、客户端与企业安全策略。" />
     <title>企业管理控制台</title>
-    <script type="module" src="/src/themeInit.ts"></script>
+    <link rel="preload" as="fetch" href="/runtime-env.json" crossorigin="use-credentials" />
   </head>
   <body>
     <a class="ea-skip-link" href="#main-content">跳到主要内容</a>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font:14px/1.5 system-ui,sans-serif;color:#64748b">正在加载…</div>
+    </div>
+    <script type="module" crossorigin fetchpriority="high" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -4,6 +4,7 @@ import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountsWorkspace } from './AccountsWorkspace.tsx';
 import { DefaultVendorAccountsView } from './DefaultVendorAccountsView.tsx';
+import { ModelSystemPanel } from './ModelSystemPanel.tsx';
 import { SupplierDialog, supplierTypeLabel, type SupplierDialogRequest } from './SupplierDialog.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
@@ -828,7 +829,7 @@ type GroupsNotice =
   | 'poolSavedSuccess'
   | 'defaultAccountsSaveSuccess';
 
-type GroupsView = 'catalog' | 'suppliers' | 'groups' | 'defaultAccounts';
+type GroupsView = 'catalog' | 'suppliers' | 'modelSystem' | 'groups' | 'defaultAccounts';
 
 function DeleteGroupsDialog({
   title,
@@ -1594,7 +1595,7 @@ function PoolDialog({
                   </div>
                 ) : null}
                 {row.selected ? (
-                  <label className="ea-form-field">
+                  <label className="ea-pool-account-models-field">
                     <span>{messages.memberSupportedModelsLabel}</span>
                     <textarea
                       value={row.supportedModelsText}
@@ -2002,12 +2003,12 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     groupsService === undefined ? 'catalog' : 'defaultAccounts'
   ));
   const tabsId = useId();
-  const showNoticeToast = (key: GroupsNotice): void => {
+  const showNoticeToast = useCallback((key: GroupsNotice): void => {
     showSuccessToast(messages[key]);
-  };
-  const showErrorToastForGroups = (reason: unknown): void => {
+  }, [messages]);
+  const showErrorToastForGroups = useCallback((reason: unknown): void => {
     showErrorToast(messages.operationFailed, groupsIssueMessage({ reason }, messages));
-  };
+  }, [messages]);
   const refreshGroups = useCallback((): void => setGroupsRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -2021,7 +2022,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     void (async (): Promise<readonly EnterpriseAdminUpstreamAccountGroup[]> => {
       const collected: EnterpriseAdminUpstreamAccountGroup[] = [];
       for (let page = 1; page <= 10; page += 1) {
-        const result = await groupsService.listAccountGroups({ page, pageSize: 100, signal: controller.signal });
+        const result = await groupsService.listAccountGroups({ page, pageSize: 200, signal: controller.signal });
         collected.push(...result.items);
         if (result.items.length === 0 || collected.length >= result.total) break;
       }
@@ -2046,6 +2047,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     { value: 'catalog', label: messages.viewCatalog },
     ...(groupsService === undefined ? [] : [
       { value: 'suppliers' as const, label: messages.viewSuppliers },
+      { value: 'modelSystem' as const, label: messages.viewModelSystem },
       { value: 'groups' as const, label: messages.viewGroups },
     ]),
   ];
@@ -2105,6 +2107,8 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             onNotice={showNoticeToast}
             onError={showErrorToastForGroups}
           />
+        ) : activeView === 'modelSystem' ? (
+          <ModelSystemPanel service={groupsService} messages={messages} />
         ) : activeView === 'groups' ? (
           <AccountsWorkspace
             service={groupsService}
@@ -2129,7 +2133,13 @@ export function AdminModelsPage({ service, groupsService, locale }: {
                   ? messages.defaultAccountsCreateSuccess
                   : outcome === 'initialized'
                     ? messages.defaultAccountsInitializeDone
-                    : messages.defaultAccountsSaveSuccess);
+                    : outcome === 'enabled'
+                      ? messages.defaultAccountsEnabledSuccess
+                      : outcome === 'disabled'
+                        ? messages.defaultAccountsDisabledSuccess
+                        : outcome === 'deleted'
+                          ? messages.accountDeletedSuccess
+                          : messages.defaultAccountsSaveSuccess);
               refreshGroups();
             }}
             onError={showErrorToastForGroups}

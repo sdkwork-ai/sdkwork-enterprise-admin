@@ -122,10 +122,12 @@ override.
 ```bash
 for environment in development test staging demo production; do
   for profile in cloud standalone; do
-    node ../sdkwork-specs/tools/register-module.mjs \
-      --oem-domain "$SDKWORK_OEM_DOMAIN" \
-      --environment "$environment" \
+    register_args=(
+      --oem-domain "$SDKWORK_OEM_DOMAIN"
+      --environment "$environment"
       --deployment-profile "$profile"
+    )
+    node ../sdkwork-specs/tools/register-module.mjs "${register_args[@]}"
   done
 done
 ```

@@ -1,11 +1,22 @@
 import * as esbuild from "esbuild";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT_PACKAGE_TARGET_BYTES = 1.5 * 1024 * 1024;
+
+function directoryBytes(directory) {
+  let total = 0;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) total += directoryBytes(full);
+    else if (entry.isFile()) total += statSync(full).size;
+  }
+  return total;
+}
 const { values } = parseArgs({
   args: process.argv.slice(2),
   options: {
@@ -123,4 +134,12 @@ writeFileSync(path.join(runtimeDir, "build-manifest.json"), `${JSON.stringify({
   bundle: "src/runtime/enterprise-admin-app.js",
   pages: nextAppJson.pages,
 }, null, 2)}\n`, "utf8");
-console.log(`Enterprise Admin mini program built: ${profileId} (${nextAppJson.pages.length} pages).`);
+const rootPackageBytes = directoryBytes(path.join(appRoot, "src"));
+if (rootPackageBytes > ROOT_PACKAGE_TARGET_BYTES) {
+  throw new Error(
+    `Mini program root package is ${rootPackageBytes} bytes, above the ${ROOT_PACKAGE_TARGET_BYTES}-byte target; move non-startup pages into subpackages.`,
+  );
+}
+console.log(
+  `Enterprise Admin mini program built: ${profileId} (${nextAppJson.pages.length} pages, root package ${rootPackageBytes} bytes).`,
+);

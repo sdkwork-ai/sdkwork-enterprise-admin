@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The production build typechecks federated sibling `src/` trees together
+    // with this app. Those suppliers are listed in specs/typescript-federation-migration.json
+    // and have not yet raised their own tsconfig files to the repo strictness
+    // floor; each local package keeps extending ../../tsconfig.base.json and is
+    // checked strictly by the typecheck-strict gate.
+    "exactOptionalPropertyTypes": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitOverride": false
+  }
+}

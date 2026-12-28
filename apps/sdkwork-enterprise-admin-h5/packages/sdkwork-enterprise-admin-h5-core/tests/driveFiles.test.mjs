@@ -207,7 +207,8 @@ test('port source performs no raw transport, local persistence, or generated imp
   assert.doesNotMatch(source, /XMLHttpRequest|axios/u);
   assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB/iu);
   assert.doesNotMatch(source, /['"]Authorization['"]|Access-Token|X-API-Key/u);
-  assert.doesNotMatch(source, /@sdkwork\/(?:iam|drive)-app-sdk/u);
+  assert.match(source, /import type \{ SdkworkDriveAppClient \} from '@sdkwork\/drive-app-sdk';/u);
+  assert.doesNotMatch(source, /^import\s+(?!type\b)[^\n]*['"]@sdkwork\/(?:iam|drive)-app-sdk['"]/mu);
   assert.doesNotMatch(source, /generated\/server-openapi/u);
   assert.match(source, /client\.drive\.nodes\.list\(/u);
   assert.match(source, /client\.drive\.spaces\.list\(/u);

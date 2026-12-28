@@ -5,7 +5,7 @@ import {
   subscribeConsoleLocale,
   watchConsoleLocaleEnvironment,
   type ConsoleLocale,
-} from '@sdkwork/enterprise-admin-pc-core';
+} from '@sdkwork/enterprise-admin-pc-core/locale';
 import { shellCommonZhCn } from '../i18n/zh-CN/enterprise/shell/common.js';
 import { shellCommonEnUs } from '../i18n/en-US/enterprise/shell/common.js';
 

@@ -294,7 +294,7 @@ usage and statistics pages; regress both the frontend and the owning backends.
   **362 targets / 362 aligned / 0 updated** after the final template refresh (v4 block, including
   the system-role-catalog sentence). `sdkwork-miniprogram-server` has no `.git` and is reported
   informationally.
-- Workspace SQL gate: `node tools/check-tenant-isolation-sql.mjs --workspace D:\sdkwork-space` →
+- Workspace SQL gate: `node tools/check-tenant-isolation-sql.mjs --workspace D:\sdkwork-space` <!-- WORKSPACE-PATH:allow --> →
   **`tenant isolation SQL standard ok (139 root(s) scanned)`**.
 
 ### Backend remediation (all changes are uncommitted in the owning module repositories)

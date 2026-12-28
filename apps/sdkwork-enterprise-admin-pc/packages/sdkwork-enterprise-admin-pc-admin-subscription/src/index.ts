@@ -13,6 +13,7 @@ export type {
   TeamSubscriptionCheckoutInput,
   TeamSubscriptionCheckoutPayment,
   TeamSeatAllocationType,
+  TeamSeatBlacklistFilter,
   TeamSeatBulkReleaseInput,
   TeamSeatExportInput,
   TeamSeatListFilter,

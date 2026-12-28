@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -40,10 +40,8 @@ const OPENAPI_PATH = path.join(
   MODULE_ROOT,
   'crates/sdkwork-intelligence-agents-service/specs/openapi/agents-backend-api.openapi.yaml',
 );
-const SDK_ROOT = path.join(
-  MODULE_ROOT,
-  'sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript/generated/server-openapi',
-);
+const SDK_PACKAGE_ROOT = realpathSync(path.resolve(APP_ROOT, 'node_modules/@sdkwork/agents-backend-sdk'));
+const SDK_ROOT = path.join(SDK_PACKAGE_ROOT, 'generated', 'server-openapi');
 const SDK_API_PATH = path.join(SDK_ROOT, 'src/api/ai.ts');
 const SDK_TYPES_ROOT = path.join(SDK_ROOT, 'src/types');
 const SERVICE_PATH = path.join(

@@ -21,6 +21,7 @@ export type {
   EnterpriseAdminModelsServiceErrorCode,
 } from './services/enterpriseAdminModelsService.ts';
 export {
+  accountMembershipFromGroupMember,
   createEnterpriseAdminModelGroupsService,
   ENTERPRISE_ADMIN_ACCOUNT_GROUP_FALLBACK_MODES,
   ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES,
@@ -38,6 +39,15 @@ export {
   parseEnterpriseAdminUpstreamSupplier,
 } from './services/enterpriseAdminModelGroupsService.ts';
 export type {
+  EnterpriseAdminAccountCredential,
+  EnterpriseAdminAccountCredentialCommand,
+  EnterpriseAdminAccountCredentialReactivateCommand,
+  EnterpriseAdminAccountResource,
+  EnterpriseAdminAccountResourceInput,
+  EnterpriseAdminAccountVerification,
+  EnterpriseAdminResourceCatalog,
+  EnterpriseAdminResourceCatalogItem,
+  EnterpriseAdminResourceGroupCatalogItem,
   EnterpriseAdminAccountGroupCommand,
   EnterpriseAdminAccountGroupFallbackMode,
   EnterpriseAdminAccountGroupMember,
@@ -48,6 +58,7 @@ export type {
   EnterpriseAdminAccountGroupTagOption,
   EnterpriseAdminAccountGroupType,
   EnterpriseAdminAccountGroupsPage,
+  EnterpriseAdminAccountMembership,
   EnterpriseAdminGroupOfficialRate,
   EnterpriseAdminGroupPrice,
   EnterpriseAdminGroupPriceInput,

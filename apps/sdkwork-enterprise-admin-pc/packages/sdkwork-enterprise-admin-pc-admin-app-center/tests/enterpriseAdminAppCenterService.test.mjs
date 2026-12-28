@@ -27,60 +27,87 @@ function app(overrides = {}) {
   };
 }
 
-function environment(envKey) {
+function paymentApp(overrides = {}) {
   return {
-    id: `env-${envKey}`,
-    appId: 'app-uuid-1',
-    envKey,
-    envName: envKey,
-    envLevel: 'standard',
-    approvalRequired: false,
-    envStatus: 'ACTIVE',
-    createdAt: '2026-12-16T10:00:00Z',
-    updatedAt: '2026-12-16T10:00:00Z',
-    version: '1',
-  };
-}
-
-function link(overrides = {}) {
-  return {
-    id: 'link-1',
-    appId: 'app-uuid-1',
-    environment: 'production',
-    resourceKind: 'payment_account',
-    resourceRef: 'alipay-production-abc123',
-    providerCode: 'alipay',
-    isDefault: true,
-    bindingStatus: 'ACTIVE',
-    metadata: { accountId: 'pa-1', accountName: 'Enterprise Alipay' },
-    createdAt: '2026-12-16T10:00:00Z',
-    updatedAt: '2026-12-16T10:00:00Z',
-    version: '1',
-    ...overrides,
-  };
-}
-
-function paymentAccount(overrides = {}) {
-  return {
-    id: 'pa-1',
-    accountNo: 'alipay-production-abc123',
-    providerCode: 'alipay',
-    merchantId: '2088000000000001',
-    accountName: 'Enterprise Alipay',
-    accountMode: 'direct',
-    environment: 'production',
-    countryCode: 'CN',
-    settlementCurrency: 'CNY',
-    hasPrimarySecret: true,
-    hasWebhookSecret: false,
-    hasCertificate: false,
-    credentialStorage: 'database_encrypted',
-    capabilities: {},
+    id: 'pay-app-1',
+    providerCode: 'wechat_pay',
+    providerAppId: 'wx-app-1',
+    appKind: 'web_app',
+    sourceKind: 'deploy_application',
+    sourceId: '390908567244247040',
+    displayName: 'Enterprise Portal',
     status: 'active',
-    metadata: {},
-    createdAt: '2026-12-16T10:00:00Z',
-    updatedAt: '2026-12-16T10:00:00Z',
+    bindingCount: 1,
+    version: '1',
+    createdAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-27T00:00:00Z',
     ...overrides,
+  };
+}
+
+function paymentMerchant(overrides = {}) {
+  return {
+    id: 'merchant-1',
+    providerCode: 'wechat_pay',
+    providerAccountId: 'pa-1',
+    merchantNo: 'mch-1',
+    accountMode: 'direct',
+    displayName: 'WeChat Production',
+    environment: 'production',
+    settlementCurrency: 'CNY',
+    status: 'active',
+    accountNo: 'wechat-prod',
+    accountName: 'WeChat Production',
+    version: '1',
+    createdAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-27T00:00:00Z',
+    ...overrides,
+  };
+}
+
+function paymentMethod(overrides = {}) {
+  return {
+    id: 'method-1',
+    methodKey: 'wechat_jsapi',
+    displayName: 'WeChat JSAPI',
+    providerCode: 'wechat_pay',
+    status: 'active',
+    ...overrides,
+  };
+}
+
+function merchantBinding(overrides = {}) {
+  return {
+    id: 'binding-1',
+    paymentAppId: 'pay-app-1',
+    merchantId: 'merchant-1',
+    status: 'active',
+    confirmationStatus: 'confirmed',
+    products: [{ productCode: 'wechat_jsapi', priority: 1, status: 'active' }],
+    version: '1',
+    createdAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-27T00:00:00Z',
+    providerCode: 'wechat_pay',
+    merchantNo: 'mch-1',
+    merchantName: 'WeChat Production',
+    environment: 'production',
+    merchantStatus: 'active',
+    providerAccountId: 'pa-1',
+    ...overrides,
+  };
+}
+
+function createPage(items, params, overrides = {}) {
+  return {
+    items,
+    pageInfo: {
+      mode: 'offset',
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 20,
+      totalItems: String(items.length),
+      hasMore: false,
+      ...overrides,
+    },
   };
 }
 
@@ -90,44 +117,64 @@ function createApis(overrides = {}) {
     apps: {
       list: async (params, options) => {
         calls.push(['apps.list', params, options]);
-        return {
-          items: [app()],
-          pageInfo: { mode: 'offset', page: params?.page, pageSize: params?.pageSize, totalItems: '1', hasMore: false },
-        };
+        return createPage([app()], params, { page: params?.page, pageSize: params?.pageSize });
       },
     },
-    resourceLinks: {
-      list: async (appId, params) => {
-        calls.push(['resourceLinks.list', appId, params]);
-        return {
-          items: [link()],
-          pageInfo: { mode: 'offset', page: params?.page, pageSize: params?.pageSize, totalItems: '1', hasMore: false },
-        };
-      },
-      update: async (appId, body) => {
-        calls.push(['resourceLinks.update', appId, body]);
-        return link({ resourceRef: body.resourceRef });
-      },
-      delete: async (appId, linkId) => {
-        calls.push(['resourceLinks.delete', appId, linkId]);
-      },
-    },
-    appEnvironments: {
-      list: async (appId, params) => {
-        calls.push(['appEnvironments.list', appId, params]);
-        return {
-          items: [environment('production'), environment('development'), environment('staging')],
-          pageInfo: { mode: 'offset', page: 1, pageSize: 50, totalItems: '3', hasMore: false },
-        };
-      },
-    },
-    paymentAccounts: {
+    paymentApps: {
       list: async (params, options) => {
-        calls.push(['paymentAccounts.list', params, options]);
-        return {
-          items: [paymentAccount()],
-          pageInfo: { mode: 'offset', page: 1, pageSize: 200, totalItems: '1', hasMore: false },
-        };
+        calls.push(['paymentApps.list', params, options]);
+        return createPage([paymentApp()], params);
+      },
+      create: async (body, options) => {
+        calls.push(['paymentApps.create', body, options]);
+        return paymentApp({
+          id: 'pay-app-created',
+          providerCode: body.providerCode,
+          providerAppId: body.providerAppId,
+          appKind: body.appKind,
+          sourceKind: body.sourceKind,
+          sourceId: body.sourceId,
+          displayName: body.displayName ?? null,
+        });
+      },
+    },
+    paymentMerchants: {
+      list: async (params, options) => {
+        calls.push(['paymentMerchants.list', params, options]);
+        return createPage([paymentMerchant()], params);
+      },
+    },
+    paymentMethods: {
+      list: async (params, options) => {
+        calls.push(['paymentMethods.list', params, options]);
+        return createPage([paymentMethod()], params);
+      },
+    },
+    merchantBindings: {
+      list: async (params, options) => {
+        calls.push(['merchantBindings.list', params, options]);
+        return createPage([merchantBinding()], params);
+      },
+      create: async (body, options) => {
+        calls.push(['merchantBindings.create', body, options]);
+        return merchantBinding({
+          id: 'binding-created',
+          paymentAppId: body.paymentAppId,
+          merchantId: body.merchantId,
+          confirmationStatus: body.confirmed ? 'confirmed' : 'pending',
+          products: body.productCodes.map((productCode) => ({ productCode, priority: 1, status: 'active' })),
+        });
+      },
+      update: async (bindingId, body, options) => {
+        calls.push(['merchantBindings.update', bindingId, body, options]);
+        return merchantBinding({
+          id: bindingId,
+          ...(body.confirmed === undefined ? {} : { confirmationStatus: body.confirmed ? 'confirmed' : 'pending' }),
+          ...(body.status === undefined ? {} : { status: body.status }),
+        });
+      },
+      delete: async (bindingId) => {
+        calls.push(['merchantBindings.delete', bindingId]);
       },
     },
     ...overrides,
@@ -160,106 +207,181 @@ test('app center service lists organization-owned deploy apps with server-side f
   assert.equal(largePage.hasMore, true);
 });
 
-test('app center service normalizes lifecycle environments in promotion order and falls back to the default environment', async () => {
-  const { apis } = createApis();
-  const service = createEnterpriseAdminAppCenterService(apis);
-  const environments = await service.listEnvironments('app-uuid-1', 'production');
-  assert.deepEqual(environments.map((entry) => entry.key), ['development', 'staging', 'production']);
-
-  const fallbackApis = createApis({
-    appEnvironments: { list: async () => ({ items: [], pageInfo: { mode: 'offset', totalItems: '0', hasMore: false } }) },
-  });
-  const fallbackService = createEnterpriseAdminAppCenterService(fallbackApis.apis);
-  assert.deepEqual(
-    await fallbackService.listEnvironments('app-uuid-1', 'production'),
-    [{ key: 'production', name: 'production', level: '' }],
-  );
-  assert.deepEqual(await fallbackService.listEnvironments('app-uuid-1', 'custom-env'), []);
-});
-
-test('app center service walks all payment link pages and filters to payment_account', async () => {
+test('app center service walks all payment application pages scoped to the deploy application', async () => {
   let pageCall = 0;
   const { apis, calls } = createApis({
-    resourceLinks: {
-      list: async (_appId, params) => {
-        calls.push(['resourceLinks.list', _appId, params]);
+    paymentApps: {
+      list: async (params, options) => {
+        calls.push(['paymentApps.list', params, options]);
         pageCall += 1;
         return {
-          items: [link({ id: `link-${pageCall}` })],
-          pageInfo: { mode: 'offset', page: pageCall, pageSize: 200, hasMore: pageCall < 2 },
+          items: [paymentApp({ id: `pay-app-${pageCall}` })],
+          pageInfo: { mode: 'offset', page: pageCall, pageSize: 100, hasMore: pageCall < 2 },
         };
       },
-      update: async () => link(),
-      delete: async () => undefined,
+      create: async () => paymentApp(),
     },
   });
   const service = createEnterpriseAdminAppCenterService(apis);
-  const links = await service.listPaymentLinks('app-uuid-1');
-  assert.equal(links.length, 2);
-  assert.ok(calls.every((call) => call[0] !== 'resourceLinks.list' || call[2].resourceKind === 'payment_account'));
-});
-
-test('app center service maps payment accounts and reports truncation', async () => {
-  const { apis, calls } = createApis({
-    paymentAccounts: {
-      list: async (params, options) => {
-        calls.push(['paymentAccounts.list', params, options]);
-        return { items: [paymentAccount()], pageInfo: { mode: 'offset', page: 1, pageSize: 200, hasMore: true } };
-      },
-    },
+  const apps = await service.listPaymentApps('  390908567244247040  ');
+  assert.equal(apps.length, 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0][1], {
+    page: 1,
+    pageSize: 100,
+    sourceKind: 'deploy_application',
+    sourceId: '390908567244247040',
   });
-  const service = createEnterpriseAdminAppCenterService(apis);
-  const result = await service.listPaymentAccounts();
-  assert.equal(result.items.length, 1);
-  assert.equal(result.truncated, true);
-  assert.deepEqual(calls[0][1], { page: 1, pageSize: 200 });
+  assert.equal(calls[1][1].page, 2);
 });
 
-test('app center service binds a payment account with the cloudrouter-aligned resource link payload', async () => {
+test('app center service lists payment merchants and methods through their generated namespaces', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminAppCenterService(apis);
-  const account = paymentAccount({ id: 'pa-2', accountNo: 'wechat-production-xyz', providerCode: 'wechat_pay', accountName: 'Enterprise WeChat' });
-  const created = await service.bindPaymentAccount('app-uuid-1', 'production', account, true);
-  assert.equal(created.resourceRef, 'wechat-production-xyz');
-  const [, appId, body] = calls[0];
-  assert.equal(appId, 'app-uuid-1');
-  assert.deepEqual(body, {
-    environment: 'production',
-    resourceKind: 'payment_account',
-    resourceRef: 'wechat-production-xyz',
+  const merchants = await service.listPaymentMerchants(' WeChat_Pay ');
+  const methods = await service.listPaymentMethods();
+  assert.equal(merchants[0].merchantNo, 'mch-1');
+  assert.equal(methods[0].methodKey, 'wechat_jsapi');
+  assert.deepEqual(calls[0][1], { page: 1, pageSize: 100, providerCode: 'wechat_pay' });
+  assert.deepEqual(calls[1][1], { page: 1, pageSize: 100 });
+});
+
+test('app center service walks all merchant binding pages for one payment application', async () => {
+  let pageCall = 0;
+  const { apis, calls } = createApis();
+  apiOverride(apis, 'merchantBindings', {
+    ...apis.merchantBindings,
+    list: async (params, options) => {
+      calls.push(['merchantBindings.list', params, options]);
+      pageCall += 1;
+      return {
+        items: [merchantBinding({ id: `binding-${pageCall}` })],
+        pageInfo: { mode: 'offset', page: pageCall, pageSize: 100, hasMore: pageCall < 2 },
+      };
+    },
+  });
+  const service = createEnterpriseAdminAppCenterService(apis);
+  const bindings = await service.listMerchantBindings('pay-app-1');
+  assert.equal(bindings.length, 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0][1], { page: 1, pageSize: 100, paymentAppId: 'pay-app-1' });
+  assert.equal(calls[1][1].page, 2);
+});
+
+function apiOverride(apis, key, value) {
+  Object.defineProperty(apis, key, { value, enumerable: true, configurable: true });
+}
+
+test('app center service creates a payment application identity with idempotency and normalized fields', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminAppCenterService(apis);
+  const created = await service.createPaymentApp({
+    providerCode: ' WeChat_Pay ',
+    providerAppId: ' wx-app-2 ',
+    appKind: 'web_app',
+    sourceKind: 'deploy_application',
+    sourceId: ' 390908567244247040 ',
+    displayName: '  Enterprise Portal  ',
+  }, 'idem-1');
+  assert.equal(created.id, 'pay-app-created');
+  assert.deepEqual(calls[0], ['paymentApps.create', {
     providerCode: 'wechat_pay',
-    isDefault: true,
-    bindingStatus: 'ACTIVE',
-    metadata: {
-      accountId: 'pa-2',
-      accountName: 'Enterprise WeChat',
-      accountMode: 'direct',
-      environment: 'production',
-      settlementCurrency: 'CNY',
-      countryCode: 'CN',
-      source: 'sdkwork-enterprise-admin',
-    },
-  });
+    providerAppId: 'wx-app-2',
+    appKind: 'web_app',
+    sourceKind: 'deploy_application',
+    sourceId: '390908567244247040',
+    displayName: 'Enterprise Portal',
+  }, { idempotencyKey: 'idem-1' }]);
 });
 
-test('app center service rejects non-lifecycle environments and empty identifiers before dispatch', async () => {
+test('app center service creates and updates merchant bindings with validated payloads', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminAppCenterService(apis);
+  const created = await service.createMerchantBinding({
+    paymentAppId: ' pay-app-1 ',
+    merchantId: ' merchant-1 ',
+    productCodes: ['wechat_jsapi', 'wechat_jsapi', 'wechat_h5'],
+    confirmed: true,
+  }, 'idem-bind');
+  assert.equal(created.id, 'binding-created');
+  assert.deepEqual(calls[0], ['merchantBindings.create', {
+    paymentAppId: 'pay-app-1',
+    merchantId: 'merchant-1',
+    productCodes: ['wechat_jsapi', 'wechat_h5'],
+    confirmed: true,
+  }, { idempotencyKey: 'idem-bind' }]);
+
+  const updated = await service.updateMerchantBinding(' binding-1 ', {
+    confirmed: true,
+    status: 'active',
+  }, 'idem-update');
+  assert.equal(updated.confirmationStatus, 'confirmed');
+  assert.deepEqual(calls[1], ['merchantBindings.update', 'binding-1', {
+    confirmed: true,
+    status: 'active',
+  }, { idempotencyKey: 'idem-update' }]);
+});
+
+test('app center service deletes a merchant binding and rejects empty identifiers before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminAppCenterService(apis);
+  await service.deleteMerchantBinding(' binding-1 ');
+  assert.deepEqual(calls[0], ['merchantBindings.delete', 'binding-1']);
+
+  const countBefore = calls.length;
   await assert.rejects(
-    () => service.bindPaymentAccount('app-uuid-1', 'custom-env', paymentAccount(), false),
+    () => service.listPaymentApps('  '),
     EnterpriseAdminAppCenterValidationError,
   );
-  await assert.rejects(() => service.unbindPaymentAccount('app-uuid-1', '  '), EnterpriseAdminAppCenterValidationError);
-  await assert.rejects(() => service.listPaymentLinks(''), EnterpriseAdminAppCenterValidationError);
-  assert.equal(calls.length, 0);
+  await assert.rejects(
+    () => service.listPaymentMerchants(' '),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.listMerchantBindings(' '),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.createPaymentApp({
+      providerCode: 'wechat_pay',
+      providerAppId: 'wx',
+      appKind: 'web_app',
+      sourceKind: 'deploy_application',
+      sourceId: ' ',
+    }, 'idem'),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.createPaymentApp({
+      providerCode: 'wechat_pay',
+      providerAppId: 'wx',
+      appKind: 'web_app',
+      sourceKind: 'deploy_application',
+      sourceId: 'app-1',
+    }, ' '),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.createMerchantBinding({
+      paymentAppId: 'pay-app-1',
+      merchantId: 'merchant-1',
+      productCodes: [],
+      confirmed: false,
+    }, 'idem'),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.updateMerchantBinding('binding-1', {}, 'idem'),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  await assert.rejects(
+    () => service.deleteMerchantBinding(' '),
+    EnterpriseAdminAppCenterValidationError,
+  );
+  assert.equal(calls.length, countBefore);
 });
 
-test('app center service retires one binding and maps SDK failures to typed console errors', async () => {
-  const { apis, calls } = createApis();
-  const service = createEnterpriseAdminAppCenterService(apis);
-  await service.unbindPaymentAccount('app-uuid-1', 'link-1');
-  assert.deepEqual(calls[0], ['resourceLinks.delete', 'app-uuid-1', 'link-1']);
-
+test('app center service maps SDK failures to typed console errors', async () => {
   const denied = createApis({
     apps: {
       list: async () => {
@@ -272,6 +394,20 @@ test('app center service retires one binding and maps SDK failures to typed cons
     () => deniedService.listApps({ page: 1, pageSize: 20 }),
     (error) => error instanceof EnterpriseAdminAppCenterServiceError && error.code === 'PERMISSION_DENIED',
   );
+
+  const orgRequired = createApis({
+    paymentApps: {
+      list: async () => {
+        throw Object.assign(new Error('org required'), { code: 40304 });
+      },
+      create: async () => paymentApp(),
+    },
+  });
+  const orgService = createEnterpriseAdminAppCenterService(orgRequired.apis);
+  await assert.rejects(
+    () => orgService.listPaymentApps('app-1'),
+    (error) => error instanceof EnterpriseAdminAppCenterServiceError && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
 });
 
 test('app center service refuses malformed responses', async () => {
@@ -280,4 +416,21 @@ test('app center service refuses malformed responses', async () => {
   });
   const service = createEnterpriseAdminAppCenterService(malformed.apis);
   await assert.rejects(() => service.listApps({ page: 1, pageSize: 20 }), EnterpriseAdminAppCenterValidationError);
+
+  const malformedBinding = createApis({
+    merchantBindings: {
+      ...createApis().apis.merchantBindings,
+      create: async () => ({ id: undefined }),
+    },
+  });
+  const malformedService = createEnterpriseAdminAppCenterService(malformedBinding.apis);
+  await assert.rejects(
+    () => malformedService.createMerchantBinding({
+      paymentAppId: 'pay-app-1',
+      merchantId: 'merchant-1',
+      productCodes: ['wechat_jsapi'],
+      confirmed: false,
+    }, 'idem'),
+    EnterpriseAdminAppCenterValidationError,
+  );
 });

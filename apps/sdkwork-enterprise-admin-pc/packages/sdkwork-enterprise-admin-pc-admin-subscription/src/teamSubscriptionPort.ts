@@ -62,7 +62,7 @@ export interface EnterpriseAdminTeamSubscriptionPortApis {
   readonly seatCapabilities?: TeamSeatCapabilities;
 }
 
-const TEAM_SEAT_PAGE_SIZE = 100;
+const TEAM_SEAT_PAGE_SIZE = 200;
 
 export function createEnterpriseAdminTeamSubscriptionPort(
   apis: EnterpriseAdminTeamSubscriptionPortApis,
@@ -108,7 +108,8 @@ export function createEnterpriseAdminTeamSubscriptionPort(
         const cap = Math.max(1, Math.trunc(seatLimit));
         const collected: SdkworkTeamSeatAssignment[] = [];
         for (let page = 1; collected.length < cap; page += 1) {
-          const result = await service.listSeats({ page, pageSize: TEAM_SEAT_PAGE_SIZE });
+          const pageSize = Math.min(TEAM_SEAT_PAGE_SIZE, cap - collected.length);
+          const result = await service.listSeats({ page, pageSize });
           collected.push(...result.items);
           if (result.items.length === 0 || collected.length >= result.total || !result.hasMore) {
             break;

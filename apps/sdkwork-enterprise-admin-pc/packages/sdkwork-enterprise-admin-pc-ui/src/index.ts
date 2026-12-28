@@ -4,16 +4,16 @@ export {
   catalogItemPickerChromeLabels,
   createCatalogItemPickerLabels,
   formatCatalogItemMessage,
-} from './i18n/catalogItemPickerLabels.ts';
+} from './labels/catalogItemPickerLabels.ts';
 export type {
   CatalogItemPickerChromeLabels,
   CatalogItemPickerHostLabels,
   CatalogItemPickerLabels,
-} from './i18n/catalogItemPickerLabels.ts';
+} from './labels/catalogItemPickerLabels.ts';
 export { DrivePickerDialog, DriveUriField } from './DriveUriField.tsx';
 export type { DrivePickerDialogProps, DriveUriFieldProps } from './DriveUriField.tsx';
-export { createDriveUriFieldLabels, driveUriChromeLabels } from './i18n/drivePickerLabels.ts';
-export type { DriveUriFieldChromeLabels, DriveUriFieldHostLabels, DriveUriFieldLabels } from './i18n/drivePickerLabels.ts';
+export { createDriveUriFieldLabels, driveUriChromeLabels } from './labels/drivePickerLabels.ts';
+export type { DriveUriFieldChromeLabels, DriveUriFieldHostLabels, DriveUriFieldLabels } from './labels/drivePickerLabels.ts';
 export { DropdownMenu } from './DropdownMenu.tsx';
 export { createStoredZipArchive, findZipEntryByBasename, listZipEntryNames, readZipEntryBytes } from './zipArchive.ts';
 export type { ZipEntryInput } from './zipArchive.ts';
@@ -41,12 +41,12 @@ export {
   createIndustryDataTemplateLabels,
   formatIndustryDataTemplateMessage,
   industryDataTemplateChromeLabels,
-} from './i18n/industryDataTemplateLabels.ts';
+} from './labels/industryDataTemplateLabels.ts';
 export type {
   IndustryDataTemplateChromeLabels,
   IndustryDataTemplateHostLabels,
   IndustryDataTemplateLabels,
-} from './i18n/industryDataTemplateLabels.ts';
+} from './labels/industryDataTemplateLabels.ts';
 export { IndustryDataTemplateDialog } from './IndustryDataTemplateDialog.tsx';
 export type { IndustryDataTemplateDialogProps } from './IndustryDataTemplateDialog.tsx';
 export {
@@ -65,12 +65,12 @@ export {
   createIndustryCategoryTemplateLabels,
   formatIndustryCategoryTemplateMessage,
   industryCategoryTemplateChromeLabels,
-} from './i18n/industryCategoryTemplateLabels.ts';
+} from './labels/industryCategoryTemplateLabels.ts';
 export type {
   IndustryCategoryTemplateChromeLabels,
   IndustryCategoryTemplateHostLabels,
   IndustryCategoryTemplateLabels,
-} from './i18n/industryCategoryTemplateLabels.ts';
+} from './labels/industryCategoryTemplateLabels.ts';
 export { RoleVisibilityField, RoleVisibilityPickerDialog } from './RoleVisibilityField.tsx';
 export { TagsInput } from './TagsInput.tsx';
 export type { TagsInputProps } from './TagsInput.tsx';
@@ -81,9 +81,9 @@ export {
   createRoleVisibilityLabels,
   formatRoleVisibilityMessage,
   roleVisibilityChromeLabels,
-} from './i18n/roleVisibilityLabels.ts';
+} from './labels/roleVisibilityLabels.ts';
 export type {
   RoleVisibilityChromeLabels,
   RoleVisibilityHostLabels,
   RoleVisibilityLabels,
-} from './i18n/roleVisibilityLabels.ts';
+} from './labels/roleVisibilityLabels.ts';

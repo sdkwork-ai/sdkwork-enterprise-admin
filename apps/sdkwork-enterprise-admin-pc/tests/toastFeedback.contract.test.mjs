@@ -51,6 +51,10 @@ const INLINE_SUCCESS_ALLOWLIST = new Map([
     'sdkwork-enterprise-admin-pc-shell/src/components/DriveUploadPanel.tsx',
     'upload receipt ids are the panel content, not transient feedback',
   ],
+  [
+    'sdkwork-enterprise-admin-pc-admin-models/src/pages/RelayAccountCommerceDialogs.tsx',
+    'coupon redemption receipt shows the granted benefit and order number until the operator redeems another code',
+  ],
 ]);
 
 test('no production page renders an inline success banner outside the allowlist', () => {

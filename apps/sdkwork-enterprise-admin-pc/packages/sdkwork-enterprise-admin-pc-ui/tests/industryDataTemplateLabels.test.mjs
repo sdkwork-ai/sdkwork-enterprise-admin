@@ -5,7 +5,7 @@ import {
   createIndustryDataTemplateLabels,
   formatIndustryDataTemplateMessage,
   industryDataTemplateChromeLabels,
-} from '../src/i18n/industryDataTemplateLabels.ts';
+} from '../src/labels/industryDataTemplateLabels.ts';
 
 const host = {
   title: 'Data template library',

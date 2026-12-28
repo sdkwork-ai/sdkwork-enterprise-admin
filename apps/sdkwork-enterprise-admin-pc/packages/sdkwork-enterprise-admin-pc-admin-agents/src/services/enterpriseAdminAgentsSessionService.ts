@@ -138,67 +138,69 @@ export interface EnterpriseAdminTurn {
 }
 
 /**
- * One session list page.
- * `total` is the exact number of sessions matching the applied keyword/status filters.
+ * One cursor page of agent sessions.
+ * The owning organization-session operation filters keyword/status/agent on the server and
+ * returns an opaque continuation cursor; no client-side scan or slicing is performed.
  */
 export interface EnterpriseAdminSessionPage {
   readonly items: readonly EnterpriseAdminSessionSummary[];
-  readonly total: number;
-  readonly page: number;
-  readonly pageSize: number;
+  readonly nextCursor: string | null;
+  readonly hasMore: boolean;
 }
 
-/** One session item list page, ordered by item sequence. */
+/** One cursor page of session items, ordered by item sequence. */
 export interface EnterpriseAdminSessionItemPage {
   readonly items: readonly EnterpriseAdminSessionItem[];
-  readonly total: number;
-  readonly page: number;
-  readonly pageSize: number;
+  readonly nextCursor: string | null;
+  readonly hasMore: boolean;
 }
 
-/** One durable turn list page, ordered by turn creation time. */
+/** One cursor page of durable turns, newest creation first. */
 export interface EnterpriseAdminTurnPage {
   readonly items: readonly EnterpriseAdminTurn[];
-  readonly total: number;
-  readonly page: number;
-  readonly pageSize: number;
+  readonly nextCursor: string | null;
+  readonly hasMore: boolean;
 }
 
 /**
  * Session list query.
- * `agentId` is required: the owning module exposes sessions per managed agent, so an org-wide
- * session endpoint does not exist and this service never invents one.
+ * `agentId` is required: the service scopes organization sessions to one managed agent through
+ * the owning `agents.organizationSessions.list` operation and forwards keyword/status/cursor
+ * filters to the server.
  */
 export interface EnterpriseAdminSessionListQuery {
   readonly agentId: string;
   readonly keyword?: string;
   readonly status?: EnterpriseAdminSessionStatus;
-  readonly page: number;
+  readonly cursor?: string;
   readonly pageSize: number;
   readonly signal?: AbortSignal;
 }
 
-/** Paged query for the durable turns of one session. */
+/** Cursor query for the durable turns of one session. */
 export interface EnterpriseAdminTurnListQuery {
-  readonly page: number;
+  readonly cursor?: string;
   readonly pageSize: number;
   readonly signal?: AbortSignal;
 }
 
-/** Paged query for the ordered items of one session. */
+/** Cursor query for the ordered items of one session. */
 export interface EnterpriseAdminSessionItemListQuery {
-  readonly page: number;
+  readonly cursor?: string;
   readonly pageSize: number;
   readonly signal?: AbortSignal;
 }
+
 
 /**
  * Generated Agents SDK surface consumed by {@link createEnterpriseAdminAgentsSessionService}.
- * The owning HTTP operations are `agents.sessions.list/retrieve`, `agents.sessionItems.list`, and
- * `agents.turns.list`; no other transport is permitted.
+ * The owning HTTP operations are `agents.organizationSessions.list`,
+ * `agents.sessions.retrieve`, `agents.sessionItems.list`, and `agents.turns.list`; no other
+ * transport is permitted.
  */
 export interface EnterpriseAdminAgentsSessionApis {
-  readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'list' | 'retrieve'>;
+  readonly organizationSessions: Pick<SdkworkBackendClient['ai']['agents']['organizationSessions'], 'list'>;
+  readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'retrieve'>;
   readonly sessionItems: Pick<SdkworkBackendClient['ai']['agents']['sessionItems'], 'list'>;
   readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'list'>;
 }
@@ -206,9 +208,8 @@ export interface EnterpriseAdminAgentsSessionApis {
 /** Conversation log read port provided to the conversation-logs page. */
 export interface EnterpriseAdminAgentsSessionService {
   /**
-   * Lists sessions of one managed agent, newest first, filtered by keyword and status.
-   * The generated list operation is cursor-paged, so every cursor page is read before the
-   * filtered result is sliced to the requested page; `total` is exact.
+   * Lists one cursor page of sessions for one managed agent, filtered by keyword and status on
+   * the owning server. Each call issues exactly one generated SDK request.
    */
   listSessions(query: EnterpriseAdminSessionListQuery): Promise<EnterpriseAdminSessionPage>;
   /** Retrieves one session summary; fails when the agent or session no longer exists. */
@@ -219,31 +220,16 @@ export interface EnterpriseAdminAgentsSessionService {
   listTurns(agentId: string, sessionId: string, query: EnterpriseAdminTurnListQuery): Promise<EnterpriseAdminTurnPage>;
 }
 
-const FETCH_PAGE_SIZE = 200;
-const MAX_FETCH_PAGES = 100;
 const MAX_PAGE_SIZE = 200;
 
-interface CursorPageData<T> {
-  readonly items: readonly T[];
-  readonly pageInfo: {
-    readonly nextCursor?: string | null;
-  };
+function nextCursorFrom(pageInfo: { readonly nextCursor?: string | null }): string | null {
+  return typeof pageInfo.nextCursor === 'string' && pageInfo.nextCursor.length > 0
+    ? pageInfo.nextCursor
+    : null;
 }
 
-async function collectCursorPages<T>(
-  fetchPage: (cursor: string | undefined) => Promise<CursorPageData<T>>,
-  limitMessage: string,
-): Promise<readonly T[]> {
-  const collected: T[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_FETCH_PAGES; page += 1) {
-    const result = await fetchPage(cursor);
-    collected.push(...result.items);
-    const nextCursor = result.pageInfo.nextCursor;
-    if (typeof nextCursor !== 'string' || nextCursor.length === 0) return collected;
-    cursor = nextCursor;
-  }
-  throw new EnterpriseAdminAgentsValidationError(limitMessage);
+function cursorHasMore(pageInfo: { readonly hasMore?: boolean; readonly nextCursor?: string | null }, nextCursor: string | null): boolean {
+  return pageInfo.hasMore === true || nextCursor !== null;
 }
 
 function requiredIdentifier(value: unknown, field: string): string {
@@ -272,13 +258,6 @@ function integerValue(value: unknown, field: string): number {
     throw new EnterpriseAdminAgentsValidationError(`Agent service response has an invalid numeric field: ${field}.`);
   }
   return parsed;
-}
-
-function pageValue(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw new EnterpriseAdminAgentsValidationError('Agent service request requires a page number greater than zero.');
-  }
-  return value;
 }
 
 function pageSizeValue(value: unknown): number {
@@ -439,11 +418,6 @@ export function parseEnterpriseAdminTurn(value: AgentTurnRecord): EnterpriseAdmi
   };
 }
 
-function slicePage<T>(items: readonly T[], page: number, pageSize: number): { readonly items: readonly T[]; readonly total: number; readonly page: number; readonly pageSize: number } {
-  const start = (page - 1) * pageSize;
-  return { items: items.slice(start, start + pageSize), total: items.length, page, pageSize };
-}
-
 /**
  * Creates the conversation-log read port over the generated Agents backend SDK.
  *
@@ -467,27 +441,23 @@ export function createEnterpriseAdminAgentsSessionService(
     async listSessions(query) {
       return requestAgents(async () => {
         const agentId = requiredIdentifier(query.agentId, 'agentId');
-        const page = pageValue(query.page);
         const pageSize = pageSizeValue(query.pageSize);
-        const keyword = query.keyword?.trim().toLowerCase() ?? '';
-        const status = query.status === undefined ? null : sessionStatusValue(query.status);
-        const records = await collectCursorPages<AgentSessionRecord>(
-          (cursor) => apis.sessions.list(agentId, {
-            pageSize: FETCH_PAGE_SIZE,
-            ...(cursor === undefined ? {} : { cursor }),
-          }, signalOptions(query.signal)),
-          'Agent sessions exceed the supported loading limit for one agent.',
-        );
-        const unique = new Map<string, EnterpriseAdminSessionSummary>();
-        for (const record of records) {
-          const session = parseEnterpriseAdminSession(record);
-          unique.set(session.sessionId, session);
-        }
-        const sessions = [...unique.values()]
-          .filter((session) => status === null || session.status === status)
-          .filter((session) => keyword.length === 0 || matchesKeyword(session, keyword))
-          .sort((left, right) => right.startedAt.localeCompare(left.startedAt) || left.sessionId.localeCompare(right.sessionId));
-        return slicePage(sessions, page, pageSize);
+        const keyword = query.keyword?.trim() ?? '';
+        const status = query.status === undefined ? undefined : sessionStatusValue(query.status);
+        const cursor = query.cursor?.trim();
+        const result = await apis.organizationSessions.list({
+          agentId,
+          pageSize,
+          ...(keyword.length === 0 ? {} : { q: keyword }),
+          ...(status === undefined ? {} : { status }),
+          ...(cursor === undefined || cursor.length === 0 ? {} : { cursor }),
+        }, signalOptions(query.signal));
+        const nextCursor = nextCursorFrom(result.pageInfo);
+        return {
+          items: result.items.map(parseEnterpriseAdminSession),
+          nextCursor,
+          hasMore: cursorHasMore(result.pageInfo, nextCursor),
+        };
       });
     },
 
@@ -504,20 +474,24 @@ export function createEnterpriseAdminAgentsSessionService(
       return requestAgents(async () => {
         const resolvedAgentId = requiredIdentifier(agentId, 'agentId');
         const resolvedSessionId = requiredIdentifier(sessionId, 'sessionId');
-        const page = pageValue(query.page);
         const pageSize = pageSizeValue(query.pageSize);
-        const records = await collectCursorPages<AgentSessionItemRecord>(
-          (cursor) => apis.sessionItems.list(resolvedAgentId, resolvedSessionId, {
-            pageSize: FETCH_PAGE_SIZE,
+        const cursor = query.cursor?.trim();
+        const result = await apis.sessionItems.list(
+          resolvedAgentId,
+          resolvedSessionId,
+          {
+            pageSize,
             sort: 'sequence',
-            ...(cursor === undefined ? {} : { cursor }),
-          }, signalOptions(query.signal)),
-          'Agent session items exceed the supported loading limit for one session.',
+            ...(cursor === undefined || cursor.length === 0 ? {} : { cursor }),
+          },
+          signalOptions(query.signal),
         );
-        const items = records
-          .map(parseEnterpriseAdminSessionItem)
-          .sort((left, right) => left.sequence - right.sequence || left.itemId.localeCompare(right.itemId));
-        return slicePage(items, page, pageSize);
+        const nextCursor = nextCursorFrom(result.pageInfo);
+        return {
+          items: result.items.map(parseEnterpriseAdminSessionItem),
+          nextCursor,
+          hasMore: cursorHasMore(result.pageInfo, nextCursor),
+        };
       });
     },
 
@@ -525,25 +499,24 @@ export function createEnterpriseAdminAgentsSessionService(
       return requestAgents(async () => {
         const resolvedAgentId = requiredIdentifier(agentId, 'agentId');
         const resolvedSessionId = requiredIdentifier(sessionId, 'sessionId');
-        const page = pageValue(query.page);
         const pageSize = pageSizeValue(query.pageSize);
-        const records = await collectCursorPages<AgentTurnRecord>(
-          (cursor) => apis.turns.list(resolvedAgentId, resolvedSessionId, {
-            pageSize: FETCH_PAGE_SIZE,
-            ...(cursor === undefined ? {} : { cursor }),
-          }, signalOptions(query.signal)),
-          'Agent session turns exceed the supported loading limit for one session.',
+        const cursor = query.cursor?.trim();
+        const result = await apis.turns.list(
+          resolvedAgentId,
+          resolvedSessionId,
+          {
+            pageSize,
+            ...(cursor === undefined || cursor.length === 0 ? {} : { cursor }),
+          },
+          signalOptions(query.signal),
         );
-        const turns = records
-          .map(parseEnterpriseAdminTurn)
-          .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.turnId.localeCompare(right.turnId));
-        return slicePage(turns, page, pageSize);
+        const nextCursor = nextCursorFrom(result.pageInfo);
+        return {
+          items: result.items.map(parseEnterpriseAdminTurn),
+          nextCursor,
+          hasMore: cursorHasMore(result.pageInfo, nextCursor),
+        };
       });
     },
   };
-}
-
-function matchesKeyword(session: EnterpriseAdminSessionSummary, keyword: string): boolean {
-  const candidates = [session.sessionId, session.title ?? '', session.ownerUserId ?? ''];
-  return candidates.some((candidate) => candidate.toLowerCase().includes(keyword));
 }

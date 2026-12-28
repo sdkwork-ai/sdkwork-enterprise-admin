@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../sdkwork-specs/schemas/sdkwork.performance.spec.schema.v1.json",
+  "schemaVersion": 1,
+  "applicationCode": "enterprise-admin-pc",
+  "entries": [
+    {
+      "id": "pc-admin-console-entry",
+      "kind": "browser-entry",
+      "pageClass": "admin-dense",
+      "runtimeTargets": [
+        "browser",
+        "pc"
+      ],
+      "html": "index.html",
+      "budget": {
+        "initialJsGzipBytes": 409600,
+        "initialCssGzipBytes": 49152,
+        "initialTotalGzipBytes": 458752,
+        "largestInitialChunkGzipBytes": 163840,
+        "initialAssetCount": 96,
+        "minLazyRouteChunks": 1
+      },
+      "lazyBoundaries": [
+        "unauthenticated auth runtime -> React.lazy dynamic import('./EnterpriseAdminAuthApp') (loading state paints before the auth chunk graph hydrates)",
+        "authenticated console shell -> import('./EnterpriseAdminConsole')",
+        "every PC admin route package -> React.lazy dynamic import in src/EnterpriseAdminConsole.tsx",
+        "seat consumption panel -> lazy import('@sdkwork/enterprise-admin-pc-admin-cloudrouter')",
+        "appbase error-recovery page -> dynamic import('@sdkwork/appbase-pc-react') only after a caught render error"
+      ],
+      "gateCommand": "pnpm --dir apps/sdkwork-enterprise-admin-pc audit:bundle",
+      "evidence": [
+        "Every console/admin page is referenced through React.lazy dynamic import in src/EnterpriseAdminConsole.tsx; the console shell itself is lazy-loaded after authentication in src/App.tsx.",
+        "The auth runtime is split out of the initial entry in src/App.tsx; src/themeInit.ts imports narrow locale and appearance subpaths so the shell barrel and Appbase runtime do not enter the first-screen graph.",
+        "The production Vite build emits verified .gz/.br sidecars, fails on static chunk cycles, and runs the canonical admin-dense bundle budget gate during every build.",
+        "The build emits no public source maps; HTML boot carries the credential-entry defer, runtime-env preload, high-priority module entry, and a minimal loading fallback.",
+        "Measured dist/cloud/prod/index.html initial graph: 4 assets, JS 274.4 KiB raw / 88.6 KiB gzip, CSS 113.9 KiB raw / 17.7 KiB gzip, largest initial chunk 216.7 KiB raw / 67.3 KiB gzip, 89 lazy route chunks; 97 initial and lazy payloads carry verified .gz/.br sidecars."
+      ]
+    }
+  ]
+}

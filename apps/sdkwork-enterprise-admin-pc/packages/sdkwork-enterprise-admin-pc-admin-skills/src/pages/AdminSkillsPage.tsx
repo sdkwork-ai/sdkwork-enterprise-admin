@@ -69,7 +69,7 @@ import {
   type RoleVisibilityLabels,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import { messagesFor, type SkillsLocale, type SkillsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPickerDialog.tsx';
 import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
 import { SkillImportDialog } from '../components/SkillImportDialog.tsx';
@@ -94,7 +94,7 @@ import {
 } from '../skillsArtifactForm.ts';
 import './skills.css';
 
-export { formatMessage } from '../i18n/format.ts';
+export { formatMessage } from '../formatMessage.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;

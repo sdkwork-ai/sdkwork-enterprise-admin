@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../sdkwork-specs/schemas/sdkwork.performance.spec.schema.v1.json",
+  "schemaVersion": 1,
+  "applicationCode": "enterprise-admin-h5",
+  "entries": [
+    {
+      "id": "h5-mobile-entry",
+      "kind": "browser-entry",
+      "pageClass": "web-mobile",
+      "runtimeTargets": [
+        "browser",
+        "h5"
+      ],
+      "html": "index.html",
+      "budget": {
+        "initialJsGzipBytes": 266240,
+        "initialCssGzipBytes": 40960,
+        "initialTotalGzipBytes": 307200,
+        "largestInitialChunkGzipBytes": 153600,
+        "initialAssetCount": 64,
+        "minLazyRouteChunks": 1
+      },
+      "lazyBoundaries": [
+        "login route -> lazy import('./pages/LoginPage.js')",
+        "overview tab -> lazy import('./pages/OverviewPage.js')",
+        "components tab -> lazy import('./pages/ComponentsPage.js')",
+        "files tab -> lazy import('@sdkwork/enterprise-admin-h5-drive')",
+        "Drive SDK runtime -> ensureDriveRuntime() dynamic import('@sdkwork/drive-app-sdk')"
+      ],
+      "gateCommand": "pnpm --dir apps/sdkwork-enterprise-admin-h5 audit:bundle",
+      "evidence": [
+        "Every H5 route page is lazy-loaded in EnterpriseAdminShell.tsx; the Drive SDK runtime is loaded only when the Files tab opens.",
+        "The production Vite build emits verified .gz/.br sidecars, fails on static chunk cycles, and runs the canonical web-mobile bundle budget gate during every build.",
+        "The build emits no public source maps; HTML boot carries the credential-entry defer, runtime-env preload, high-priority module entry, and a minimal loading fallback.",
+        "Measured dist/cloud/prod/index.html initial graph: 6 assets, JS 102.6 KiB gzip, CSS 2.6 KiB gzip, largest initial chunk 67.2 KiB gzip, 5 lazy chunks; 12 precompressed payloads carry verified .gz/.br sidecars."
+      ]
+    }
+  ]
+}

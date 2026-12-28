@@ -15,6 +15,11 @@
       "import": "./src/authorization.ts",
       "default": "./src/authorization.ts"
     },
+    "./locale": {
+      "types": "./src/locale.ts",
+      "import": "./src/locale.ts",
+      "default": "./src/locale.ts"
+    },
     "./navigation": {
       "types": "./src/navigation.ts",
       "import": "./src/navigation.ts",

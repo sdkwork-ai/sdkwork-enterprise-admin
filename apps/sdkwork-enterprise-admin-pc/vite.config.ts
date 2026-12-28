@@ -10,13 +10,21 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSdkworkPublicApplicationAccessTokenVitePlugin } from '@sdkwork/iam-credential-entry/vite';
+import {
+  createSdkworkCredentialEntryBootstrapVitePlugin,
+  createSdkworkPublicApplicationAccessTokenVitePlugin,
+} from '@sdkwork/iam-credential-entry/vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
 import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
+import {
+  createHtmlBootPlugin,
+  createPerformanceDeliveryGatePlugin,
+  createStaticChunkCycleGuardPlugin,
+} from '../../tools/vite-performance.mjs';
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const APP_DIR = fileURLToPath(new URL('.', import.meta.url));
@@ -405,6 +413,27 @@ export default defineConfig(({ command, mode }) => {
     : '';
   const refreshWorkspaceSdkOptimizeDeps = command === 'serve'
     && readWorkspaceSdkSourceFingerprint() !== workspaceSdkSourceFingerprintValue;
+  const outDir = resolveBrowserDistOutDir(environment, deploymentProfile);
+  const developmentBootstrapPlugin = command === 'serve' && environment === 'development'
+    ? createSdkworkCredentialEntryBootstrapVitePlugin({
+        ...(env.SDKWORK_ACCESS_TOKEN === undefined ? {} : { accessToken: env.SDKWORK_ACCESS_TOKEN }),
+        environment,
+      })
+    : undefined;
+  const credentialEntryPlugins: Plugin[] = developmentBootstrapPlugin !== undefined
+    ? [developmentBootstrapPlugin as Plugin]
+    : command === 'serve' && environment === 'development'
+      ? []
+      : [
+          createSdkworkPublicApplicationAccessTokenVitePlugin({
+            accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
+            ...(deploymentApplicationId === undefined || deploymentApplicationId.length === 0
+              ? {}
+              : { applicationId: deploymentApplicationId }),
+            environment,
+            profileId,
+          }) as Plugin,
+        ];
 
   return {
     base: '/',
@@ -415,16 +444,16 @@ export default defineConfig(({ command, mode }) => {
         workspaceSdkSourceFingerprintValue,
       ),
       createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: brandingOemKey }),
-      createSdkworkPublicApplicationAccessTokenVitePlugin({
-        accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
-        ...(deploymentApplicationId === undefined || deploymentApplicationId.length === 0
-          ? {}
-          : { applicationId: deploymentApplicationId }),
-        environment,
-        profileId,
-      }) as Plugin,
+      ...credentialEntryPlugins,
+      createHtmlBootPlugin(),
       react(),
       tailwindcss(),
+      createStaticChunkCycleGuardPlugin(),
+      createPerformanceDeliveryGatePlugin({
+        outDir,
+        html: 'index.html',
+        pageClass: 'admin-dense',
+      }),
     ],
     resolve: {
       // Sibling packages can contain ignored stale emitted `.js` next to their
@@ -487,14 +516,20 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
     },
     build: {
-      outDir: resolveBrowserDistOutDir(environment, deploymentProfile),
+      outDir,
       emptyOutDir: true,
-      sourcemap: true,
+      // Production static output must never publish source maps
+      // (APP_PERFORMANCE_ARCHITECTURE_SPEC.md section 5 / SECURITY_SPEC.md section 4).
+      sourcemap: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
             const normalizedId = id.replaceAll('\\', '/');
-            if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'react-vendor';
+            if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'vendor-react';
+            if (/\/node_modules\/react-router(?:-dom)?\//u.test(normalizedId)) return 'vendor-router';
+            if (normalizedId.includes('/sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry/')) {
+              return 'sdkwork-credential-entry';
+            }
             if (normalizedId.includes('/sdkwork-iam/apps/')) return 'sdkwork-iam-auth';
             if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-app-sdk/')) return 'sdkwork-iam-app-sdk';
             if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-backend-sdk/')) return 'sdkwork-iam-backend-sdk';

@@ -36,7 +36,7 @@ TIMEOUT | SERVER_FAILED`. Contract-shape problems raise `EnterpriseAdminModelsVa
 | --- | --- | --- |
 | `listSuppliers` / `createSupplier` / `updateSupplier` / `deleteSupplier` | `client.ai.upstreamSuppliers.*` | Supplier types are exactly the generated `official` / `relay` union; creates send an `Idempotency-Key`, updates/deletes send `If-Match` with the loaded `version`. |
 | `listAccountGroups` / `createAccountGroup` / `updateAccountGroup` / `deleteAccountGroup` | `client.ai.upstreamAccountGroups.*` | Capability fields (supported vendors/models, modalities, routing, fallback, tags) ride on create/update; `billingSchedule` is never sent, so stored schedules are preserved. |
-| `listAccounts` | `client.ai.upstreamAccounts.list` | Pool candidates with their owning supplier code. |
+| `listAccounts` | `client.ai.upstreamAccounts.list` | Pool candidates with their owning supplier code; parses the embedded `memberships` read model (priority/routing weight/supported models) so account rows and editors do not fan out one `listMembers` request per group. Default-account loading asks the backend for `q=default` with `pageSize=200`; legacy responses without embedded memberships fall back to a bounded (max 6 concurrent) abortable `listMembers` read. |
 | `listMembers` / `replaceMembers` | `client.ai.upstreamAccountGroups.members.*` | Whole-pool replacement with `If-Match` group version. |
 
 All failures normalize into `EnterpriseAdminModelGroupsServiceError` with the same code set as the
@@ -106,3 +106,7 @@ and the backend normalizes only `chat`, `image`, `audio`, `embedding`, `music`, 
 `video`; `music`/`sound-effect` are therefore not creatable through the published create contract and
 `rerank`/`moderation` are rejected server-side. The create dialog exposes only the five creatable
 types; display still renders `Music` and `SoundEffect` catalog entries.
+
+## Model system view
+
+The models page adds a **模型体系 / Model system** tab for the organization's upstream provider configuration. It lists every upstream supplier with its enabled state, protocols, and per-vendor model whitelist, lets an operator enable or disable the provider, loads the upstream /v1/models catalog through upstreamAccounts.discoverModels using the supplier's active account, and saves the selected vendor/model list through upstreamSuppliers.update (modelWhitelist). The Cloud Router app-api projects the enabled suppliers to each organization's signed-in clients as local model-provider routes.

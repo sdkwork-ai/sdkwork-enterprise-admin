@@ -1,4 +1,4 @@
-import { createDriveAppClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
+import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import { createClient as createIamClient, type SdkworkAppClient } from '@sdkwork/iam-app-sdk';
 import {
   initializeCredentialEntryTokenManager,
@@ -11,9 +11,10 @@ import type { H5RuntimeConfig } from '../config.js';
 
 export interface H5SdkClients {
   readonly iam: SdkworkAppClient;
-  readonly drive: SdkworkDriveAppClient;
   readonly tokenManager: AuthTokenManager;
   readonly bootstrapAccessToken: string | undefined;
+  /** Loads the Drive feature runtime only when the Drive route needs it. */
+  ensureDriveClient(): Promise<SdkworkDriveAppClient>;
 }
 
 export function createH5SdkClients(config: H5RuntimeConfig): H5SdkClients {
@@ -29,7 +30,19 @@ export function createH5SdkClients(config: H5RuntimeConfig): H5SdkClients {
     tokenManager,
     readBootstrapToken: () => bootstrapAccessToken,
   });
-  const drive = createDriveAppClient(sharedConfig);
 
-  return { iam, drive, tokenManager, bootstrapAccessToken };
+  let driveClientPromise: Promise<SdkworkDriveAppClient> | null = null;
+  const ensureDriveClient = (): Promise<SdkworkDriveAppClient> => {
+    if (driveClientPromise === null) {
+      driveClientPromise = import('@sdkwork/drive-app-sdk')
+        .then(({ createDriveAppClient }) => createDriveAppClient(sharedConfig))
+        .catch((error: unknown) => {
+          driveClientPromise = null;
+          throw error;
+        });
+    }
+    return driveClientPromise;
+  };
+
+  return { iam, tokenManager, bootstrapAccessToken, ensureDriveClient };
 }

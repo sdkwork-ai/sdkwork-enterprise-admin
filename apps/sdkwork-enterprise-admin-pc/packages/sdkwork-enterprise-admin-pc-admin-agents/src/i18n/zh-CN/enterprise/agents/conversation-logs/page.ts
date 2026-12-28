@@ -44,6 +44,7 @@ export const conversationLogsZhCn: ConversationLogsMessages = {
   noResultsHint: '请调整关键词或状态筛选后重试。',
   records: '{total} 个会话',
   pageSummary: '第 {page} / {pages} 页',
+  pageIndicator: '第 {page} 页',
   previousPage: '上一页',
   nextPage: '下一页',
   perPage: '/ 页',

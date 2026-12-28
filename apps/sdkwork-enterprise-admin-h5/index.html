@@ -3,11 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0f172a" />
+    <meta name="description" content="Enterprise Admin mobile administration console." />
     <title>Enterprise Admin</title>
+    <link rel="preload" as="fetch" href="/runtime-env.json" crossorigin="use-credentials" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font:14px/1.5 system-ui,sans-serif;color:#64748b">Loading Enterprise Admin…</div>
+    </div>
+    <script type="module" crossorigin fetchpriority="high" src="/src/main.tsx"></script>
   </body>
 </html>

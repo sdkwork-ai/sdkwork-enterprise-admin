@@ -20,7 +20,7 @@ import {
 } from '@sdkwork/enterprise-admin-pc-core';
 import { RoleVisibilityField, createRoleVisibilityLabels, type RoleVisibilityLabels } from '@sdkwork/enterprise-admin-pc-ui';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { messagesFor, type ExpertsLocale, type ExpertsMessages } from '../i18n/manifest.ts';
 import {
   EnterpriseAdminExpertsServiceError,

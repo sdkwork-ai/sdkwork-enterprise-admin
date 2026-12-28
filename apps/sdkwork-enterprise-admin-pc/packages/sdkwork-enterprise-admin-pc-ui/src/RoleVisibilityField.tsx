@@ -11,7 +11,7 @@ import {
 import {
   formatRoleVisibilityMessage,
   type RoleVisibilityLabels,
-} from './i18n/roleVisibilityLabels.ts';
+} from './labels/roleVisibilityLabels.ts';
 
 export interface RoleVisibilityFieldProps {
   readonly mode: RoleVisibilityMode;

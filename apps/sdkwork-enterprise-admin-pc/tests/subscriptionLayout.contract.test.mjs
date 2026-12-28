@@ -25,7 +25,7 @@ test('the subscription page scopes the shared plan-card layout overrides', () =>
   );
   assert.match(page, /className="ea-page-stack ea-subscription-page"/u);
 
-  const styles = read('src', 'styles.css');
+  const styles = read('src', 'index.css');
   const header = ruleBody(styles, '.ea-subscription-page [data-team-plan-cards] > div:first-child');
   assert.ok(header?.includes('flex-wrap: wrap'), 'the plan-card header must wrap instead of squeezing its title');
 

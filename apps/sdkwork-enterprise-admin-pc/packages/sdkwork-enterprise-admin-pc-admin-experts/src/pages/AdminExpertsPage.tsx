@@ -32,7 +32,7 @@ import {
   TagsInput,
   type RoleVisibilityLabels,
 } from '@sdkwork/enterprise-admin-pc-ui';
-import { SEEDED_EXPERT_DIVISION_LABELS } from '../i18n/seededDivisionLabels.ts';
+import { SEEDED_EXPERT_DIVISION_LABELS } from '../labels/seededDivisionLabels.ts';
 import {
   ENTERPRISE_EXPERT_DEFAULT_LOCAL_ENGINE_ID,
   ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS,
@@ -67,7 +67,7 @@ import {
   type EnterpriseExpertUsageWindow,
 } from '../services/enterpriseAdminExpertsService.ts';
 import { messagesFor, type ExpertsLocale, type ExpertsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
 import {
   ExpertsPublicMarketDialog,
@@ -80,7 +80,7 @@ import {
 } from '@sdkwork/agents-pc-agent-selector';
 import './experts.css';
 
-export { formatMessage } from '../i18n/format.ts';
+export { formatMessage } from '../formatMessage.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;

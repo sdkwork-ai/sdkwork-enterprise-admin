@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES,
   ENTERPRISE_ADMIN_MAX_MEMBER_MODELS,
   EnterpriseAdminModelGroupsServiceError,
   EnterpriseAdminModelGroupsValidationError,
+  type EnterpriseAdminAccountCredential,
   type EnterpriseAdminAccountGroupMember,
+  type EnterpriseAdminAccountGroupModality,
   type EnterpriseAdminAccountGroupType,
+  type EnterpriseAdminAccountMembership,
+  type EnterpriseAdminAccountResource,
+  type EnterpriseAdminAccountResourceInput,
   type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminResourceCatalog,
   type EnterpriseAdminSupplierAuthMethod,
   type EnterpriseAdminSupplierModelEntry,
   type EnterpriseAdminUpstreamAccount,
@@ -15,6 +24,7 @@ import {
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import type { EnterpriseAdminModelsService } from '../services/enterpriseAdminModelsService.ts';
+import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/costMultiplierFormat.ts';
 import { enterpriseAdminVendorDefaultBaseUrl } from '../services/enterpriseAdminVendorCatalog.ts';
 import { formatModelEntryLines } from '../services/modelEntryLines.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
@@ -25,6 +35,7 @@ import {
   RelaySubscriptionDialog,
 } from './RelayAccountCommerceDialogs.tsx';
 import { SupplierDialog } from './SupplierDialog.tsx';
+import { useFloatingListbox } from './useFloatingListbox.ts';
 
 /**
  * Default vendor accounts: each vendor's seeded upstream account whose account
@@ -165,33 +176,137 @@ export function buildDefaultVendorAccountRows(
   ));
 }
 
-/** Official vendor supplier that does not have a default account yet. */
+const DEFAULT_VENDOR_GROUP_PREVIEW_LIMIT = 2;
+
+const GROUP_TYPE_MODALITIES: Readonly<Record<EnterpriseAdminAccountGroupType, readonly EnterpriseAdminAccountGroupModality[]>> = {
+  mixed: [],
+  llm: ['text'],
+  image: ['image'],
+  video: ['video'],
+  audio: ['audio'],
+  music: ['music'],
+  other: [],
+};
+
+/** Modalities declared by a group; legacy rows without modalities fall back to the group type. */
+export function defaultVendorGroupModalities(
+  group: EnterpriseAdminUpstreamAccountGroup,
+): readonly EnterpriseAdminAccountGroupModality[] {
+  return group.modalities.length > 0 ? group.modalities : GROUP_TYPE_MODALITIES[group.groupType];
+}
+
+function accountModalityLabel(
+  modality: EnterpriseAdminAccountGroupModality,
+  messages: ModelsPageMessages,
+): string {
+  switch (modality) {
+    case 'text': return messages.modalityText;
+    case 'audio': return messages.typeAudio;
+    case 'image': return messages.typeImage;
+    case 'video': return messages.typeVideo;
+    case 'music': return messages.typeMusic;
+  }
+}
+
+export type DefaultVendorAccountKindFilter = 'all' | 'official' | 'relay';
+export type DefaultVendorAccountModelConfigFilter = 'all' | 'configured' | 'unconfigured';
+
+export interface DefaultVendorAccountFilters {
+  readonly keyword: string;
+  readonly kind: DefaultVendorAccountKindFilter;
+  readonly groupId: string;
+  /** Supported-model declaration state: explicit membership override vs inherited. */
+  readonly modelConfig: DefaultVendorAccountModelConfigFilter;
+  /** Selected modalities use AND semantics: the account must support every selected modality. */
+  readonly modalities: readonly EnterpriseAdminAccountGroupModality[];
+}
+
+export function defaultVendorAccountModalities(
+  row: DefaultVendorAccountRow,
+  groupById: ReadonlyMap<string, EnterpriseAdminUpstreamAccountGroup>,
+): ReadonlySet<EnterpriseAdminAccountGroupModality> {
+  const modalities = new Set<EnterpriseAdminAccountGroupModality>();
+  for (const groupId of row.account.groupIds) {
+    const group = groupById.get(groupId);
+    if (group === undefined) continue;
+    for (const modality of defaultVendorGroupModalities(group)) modalities.add(modality);
+  }
+  return modalities;
+}
+
+/** Filter the fully loaded default vendor accounts locally; no SDK or API contract change is needed. */
+export function filterDefaultVendorAccountRows(
+  rows: readonly DefaultVendorAccountRow[],
+  groups: readonly EnterpriseAdminUpstreamAccountGroup[],
+  filters: DefaultVendorAccountFilters,
+): readonly DefaultVendorAccountRow[] {
+  const keyword = filters.keyword.trim().toLowerCase();
+  const groupById = new Map(groups.map((group) => [group.id, group]));
+  return rows.filter((row) => {
+    if (filters.kind !== 'all' && row.kind !== filters.kind) return false;
+    if (filters.groupId !== '' && !row.account.groupIds.includes(filters.groupId)) return false;
+    if (filters.modelConfig !== 'all') {
+      const configured = row.account.memberships.some((membership) => membership.supportedModels.length > 0);
+      if (filters.modelConfig === 'configured' ? !configured : configured) return false;
+    }
+    if (keyword !== '') {
+      const baseUrl = row.account.defaultBaseUrl ?? row.supplier?.defaultBaseUrl ?? '';
+      const haystack = [
+        row.vendorLabel,
+        row.vendor,
+        row.account.accountName,
+        row.account.accountCode,
+        baseUrl,
+      ].join('\n').toLowerCase();
+      if (!haystack.includes(keyword)) return false;
+    }
+    if (filters.modalities.length > 0) {
+      const modalities = defaultVendorAccountModalities(row, groupById);
+      if (!filters.modalities.every((modality) => modalities.has(modality))) return false;
+    }
+    return true;
+  });
+}
+
+/** Active official upstream supplier aligned with the supplier list. */
 export interface DefaultVendorCreateCandidate {
   readonly vendor: string;
   readonly supplier: EnterpriseAdminUpstreamSupplier;
+  /** Existing `{vendor}-default` account row; selecting it opens the editor. */
+  readonly existingRow: DefaultVendorAccountRow | undefined;
 }
 
 /**
- * Vendors that can receive a new default account: official suppliers carrying
- * a default vendor code, excluding vendors that already have a default row.
+ * Active official suppliers carrying a default vendor code, aligned with the
+ * upstream supplier list. Every initialized official supplier stays visible even
+ * when its vendor already has a default account; `existingRow` records that
+ * state so the picker can point the operator at the existing account instead of
+ * pretending the supplier does not exist.
  */
 export function defaultVendorCreateCandidates(
   suppliers: readonly EnterpriseAdminUpstreamSupplier[],
   rows: readonly DefaultVendorAccountRow[],
 ): readonly DefaultVendorCreateCandidate[] {
-  const existing = new Set(rows.map((row) => row.vendor.trim().toLowerCase()));
+  const existingByVendor = new Map<string, DefaultVendorAccountRow>();
+  for (const row of rows) {
+    if (row.kind !== 'official') continue;
+    const key = row.vendor.trim().toLowerCase();
+    if (key.length > 0 && !existingByVendor.has(key)) existingByVendor.set(key, row);
+  }
   const seen = new Set<string>();
   const candidates: DefaultVendorCreateCandidate[] = [];
   for (const supplier of suppliers) {
     if (supplier.status !== 'active' || supplier.supplierType !== 'official') continue;
     const vendor = (supplier.defaultVendorCode ?? '').trim();
     const key = vendor.toLowerCase();
-    if (vendor.length === 0 || existing.has(key) || seen.has(key)) continue;
+    if (vendor.length === 0 || seen.has(key)) continue;
     seen.add(key);
-    candidates.push({ vendor, supplier });
+    candidates.push({ vendor, supplier, existingRow: existingByVendor.get(key) });
   }
   return candidates.sort((left, right) => left.vendor.localeCompare(right.vendor));
 }
+
+const DEFAULT_ACCOUNT_QUERY_KEYWORD = 'default';
 
 async function loadAllAccounts(
   service: EnterpriseAdminModelGroupsService,
@@ -199,7 +314,14 @@ async function loadAllAccounts(
 ): Promise<readonly EnterpriseAdminUpstreamAccount[]> {
   const collected: EnterpriseAdminUpstreamAccount[] = [];
   for (let page = 1; page <= 20; page += 1) {
-    const result = await service.listAccounts({ page, pageSize: 100, signal });
+    // Default accounts are derived from `*-default` account codes; asking the
+    // backend for that keyword keeps large tenants from shipping every account.
+    const result = await service.listAccounts({
+      page,
+      pageSize: 200,
+      keyword: DEFAULT_ACCOUNT_QUERY_KEYWORD,
+      signal,
+    });
     collected.push(...result.items);
     if (result.items.length === 0 || collected.length >= result.total) break;
   }
@@ -212,7 +334,7 @@ async function loadAllSuppliers(
 ): Promise<readonly EnterpriseAdminUpstreamSupplier[]> {
   const collected: EnterpriseAdminUpstreamSupplier[] = [];
   for (let page = 1; page <= 10; page += 1) {
-    const result = await service.listSuppliers({ page, pageSize: 100, signal });
+    const result = await service.listSuppliers({ page, pageSize: 200, signal });
     collected.push(...result.items);
     if (result.items.length === 0 || collected.length >= result.total) break;
   }
@@ -691,6 +813,1086 @@ function SupportedModelsEditor({
   );
 }
 
+function DefaultVendorGroupsCell({
+  groups,
+  messages,
+}: {
+  readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
+  readonly messages: ModelsPageMessages;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (groups.length === 0) return <small>{messages.defaultAccountsNoGroupHint}</small>;
+  const collapsible = groups.length > DEFAULT_VENDOR_GROUP_PREVIEW_LIMIT;
+  const visibleGroups = collapsible && !expanded
+    ? groups.slice(0, DEFAULT_VENDOR_GROUP_PREVIEW_LIMIT)
+    : groups;
+  const hiddenCount = groups.length - visibleGroups.length;
+  return (
+    <div className="ea-default-vendor-groups-cell">
+      <div className="ea-default-vendor-groups">
+        {visibleGroups.map((group) => {
+          const label = `${group.groupName} ×${formatSaleMultiplier(group.saleMultiplier)}`;
+          return (
+            <span className="ea-default-vendor-group-chip" key={group.id} title={label}>
+              {label}
+            </span>
+          );
+        })}
+      </div>
+      {collapsible ? (
+        <button
+          type="button"
+          className="ea-default-vendor-groups-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? messages.defaultAccountsGroupsCollapse : messages.defaultAccountsGroupsExpand}
+          {expanded ? null : (
+            <span className="ea-default-vendor-groups-toggle-count" aria-hidden="true">+{hiddenCount}</span>
+          )}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function DefaultVendorModelsCell({
+  memberships,
+  messages,
+}: {
+  readonly memberships: readonly {
+    readonly group: EnterpriseAdminUpstreamAccountGroup;
+    readonly member: Pick<EnterpriseAdminAccountGroupMember, 'supportedModels'>;
+  }[];
+  readonly messages: ModelsPageMessages;
+}) {
+  if (memberships.length === 0) return <small>{messages.memberSupportedModelsInherited}</small>;
+  return (
+    <div className="ea-default-vendor-models-cell">
+      {memberships.map(({ group, member }) => {
+        const modelsText = member.supportedModels.length === 0
+          ? messages.memberSupportedModelsInherited
+          : formatModelEntryLines(member.supportedModels);
+        return (
+          <div
+            key={group.id}
+            className="ea-default-vendor-membership-models"
+            title={`${group.groupName}: ${modelsText}`}
+          >
+            <span>{group.groupName}</span>
+            <small>{modelsText}</small>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DefaultVendorAccountActions({
+  row,
+  busy,
+  messages,
+  onToggleStatus,
+  onEdit,
+  onRecharge,
+  onCoupon,
+  onSubscription,
+  onVerify,
+  onCredentials,
+  onResources,
+  onCost,
+  onDelete,
+}: {
+  readonly row: DefaultVendorAccountRow;
+  readonly busy: boolean;
+  readonly messages: ModelsPageMessages;
+  readonly onToggleStatus: () => void;
+  readonly onEdit: () => void;
+  readonly onRecharge: () => void;
+  readonly onCoupon: () => void;
+  readonly onSubscription: () => void;
+  readonly onVerify: () => void;
+  readonly onCredentials: () => void;
+  readonly onResources: () => void;
+  readonly onCost: () => void;
+  readonly onDelete: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback((returnFocus: boolean): void => {
+    setMenuOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  }, []);
+  const { panelRef, style } = useFloatingListbox({
+    open: menuOpen,
+    onClose: closeMenu,
+    triggerRef,
+    rootRef,
+  });
+  const isRelay = row.kind === 'relay' && row.supplier !== undefined;
+  const active = row.account.status === 'active';
+  const runMenuAction = (action: () => void): void => {
+    closeMenu(false);
+    action();
+  };
+  const runAction = (action: () => void): void => {
+    if (menuOpen) closeMenu(false);
+    action();
+  };
+
+  return (
+    <div className="ea-default-vendor-actions" ref={rootRef}>
+      <button className="ea-button" type="button" disabled={busy} onClick={() => runAction(onToggleStatus)}>
+        {active ? messages.defaultAccountsDisableAction : messages.defaultAccountsEnableAction}
+      </button>
+      <button className="ea-button" type="button" disabled={busy} onClick={() => runAction(onEdit)}>
+        {messages.edit}
+      </button>
+      {isRelay ? (
+        <>
+          <button className="ea-button" type="button" disabled={busy} onClick={() => runAction(onRecharge)}>
+            {messages.relayRechargeAction}
+          </button>
+          <button className="ea-button" type="button" disabled={busy} onClick={() => runAction(onSubscription)}>
+            {messages.relaySubscriptionAction}
+          </button>
+        </>
+      ) : null}
+      <button
+        ref={triggerRef}
+        className="ea-button ea-default-vendor-actions-more"
+        type="button"
+        aria-label={messages.defaultAccountsMoreActions}
+        title={messages.defaultAccountsMoreActions}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        disabled={busy}
+        onClick={() => setMenuOpen((current) => !current)}
+      >
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {menuOpen && style !== null ? createPortal(
+        <div
+          ref={panelRef}
+          className="ea-record-action-menu"
+          style={style}
+          role="menu"
+          aria-label={messages.defaultAccountsMoreActions}
+        >
+          <button
+            className="ea-record-action-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => runMenuAction(onVerify)}
+          >
+            {messages.defaultAccountsVerifyAction}
+          </button>
+          <button
+            className="ea-record-action-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => runMenuAction(onCredentials)}
+          >
+            {messages.defaultAccountsCredentialsAction}
+          </button>
+          <button
+            className="ea-record-action-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => runMenuAction(onResources)}
+          >
+            {messages.defaultAccountsResourcesAction}
+          </button>
+          <button
+            className="ea-record-action-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => runMenuAction(onCost)}
+          >
+            {messages.defaultAccountsCostAction}
+          </button>
+          {isRelay ? (
+            <button
+              className="ea-record-action-menu-item"
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              onClick={() => runMenuAction(onCoupon)}
+            >
+              {messages.relayCouponAction}
+            </button>
+          ) : null}
+          <div className="ea-record-action-menu-divider" role="separator" />
+          <button
+            className="ea-record-action-menu-item is-danger"
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => runMenuAction(onDelete)}
+          >
+            {messages.delete}
+          </button>
+        </div>,
+        document.body,
+      ) : null}
+    </div>
+  );
+}
+
+function ConfirmDefaultVendorAccountDelete({
+  row,
+  busy,
+  messages,
+  onClose,
+  onConfirm,
+}: {
+  readonly row: DefaultVendorAccountRow;
+  readonly busy: boolean;
+  readonly messages: ModelsPageMessages;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <EnterpriseAdminModal
+      role="alertdialog"
+      labelledBy={titleId}
+      busy={busy}
+      onClose={onClose}
+    >
+      <header className="ea-drawer-header">
+        <h2 id={titleId}>{messages.deleteAccountTitle}</h2>
+      </header>
+      <div className="ea-drawer-body">
+        <p>{interpolateSupportedModels(messages.deleteAccountHint, { name: row.account.accountName })}</p>
+      </div>
+      <footer className="ea-drawer-footer">
+        <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+        <button className="ea-button is-danger" type="button" disabled={busy} onClick={onConfirm}>
+          {busy ? messages.deleting : messages.delete}
+        </button>
+      </footer>
+    </EnterpriseAdminModal>
+  );
+}
+
+function formatAccountTimestamp(value: string | null, locale: string): string {
+  if (value === null || value.trim() === '') return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale);
+}
+
+const DEFAULT_VENDOR_PAGE_SIZES = [10, 20, 50, 100] as const;
+const DEFAULT_VENDOR_PAGE_SIZE = 20;
+
+function DefaultVendorAccountsPagination({
+  page,
+  pageSize,
+  totalPages,
+  total,
+  from,
+  to,
+  locale,
+  messages,
+  onPage,
+  onPageSize,
+}: {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly totalPages: number;
+  readonly total: number;
+  readonly from: number;
+  readonly to: number;
+  readonly locale: 'zh-CN' | 'en-US';
+  readonly messages: ModelsPageMessages;
+  readonly onPage: (page: number) => void;
+  readonly onPageSize: (size: number) => void;
+}) {
+  const [jump, setJump] = useState('');
+  const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
+  const pages = [...new Set([1, page - 1, page, page + 1, totalPages])]
+    .filter((value) => value >= 1 && value <= totalPages)
+    .sort((left, right) => left - right);
+  return (
+    <div className="ea-pagination ea-default-vendor-pagination">
+      <span className="ea-pagination-summary">
+        {interpolateSupportedModels(messages.accountsTotalHint, {
+          from: formatNumber(from),
+          to: formatNumber(to),
+          total: formatNumber(total),
+        })}
+      </span>
+      <div className="ea-pagination-controls">
+        <label className="ea-page-size-field">
+          <select
+            aria-label={messages.perPage}
+            value={pageSize}
+            onChange={(event) => onPageSize(Number(event.target.value))}
+          >
+            {DEFAULT_VENDOR_PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="ea-button"
+          type="button"
+          aria-label={messages.previousPage}
+          disabled={page <= 1}
+          onClick={() => onPage(page - 1)}
+        >
+          ‹
+        </button>
+        <div className="ea-pagination-pages">
+          {pages.map((value, index) => (
+            <span className="ea-pagination-page-wrap" key={value}>
+              {index > 0 && value - (pages[index - 1] ?? value) > 1
+                ? <i className="ea-pagination-ellipsis">…</i>
+                : null}
+              <button
+                className={`ea-page-number${value === page ? ' is-active' : ''}`}
+                type="button"
+                aria-current={value === page ? 'page' : undefined}
+                onClick={() => onPage(value)}
+              >
+                {formatNumber(value)}
+              </button>
+            </span>
+          ))}
+        </div>
+        <span>
+          {interpolateSupportedModels(messages.pageIndicator, {
+            page: formatNumber(page),
+            totalPages: formatNumber(totalPages),
+          })}
+        </span>
+        <button
+          className="ea-button"
+          type="button"
+          aria-label={messages.nextPage}
+          disabled={page >= totalPages}
+          onClick={() => onPage(page + 1)}
+        >
+          ›
+        </button>
+        <form
+          className="ea-page-jump"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const target = Number(jump);
+            if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) onPage(target);
+            setJump('');
+          }}
+        >
+          <input
+            aria-label={messages.jumpToPage}
+            inputMode="numeric"
+            value={jump}
+            onChange={(event) => setJump(event.target.value)}
+          />
+          <button className="ea-button" type="submit" disabled={jump.length === 0}>
+            {messages.goToPage}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function DefaultVendorAccountCostDialog({
+  row,
+  service,
+  messages,
+  onClose,
+  onSaved,
+}: {
+  readonly row: DefaultVendorAccountRow;
+  readonly service: EnterpriseAdminModelGroupsService;
+  readonly messages: ModelsPageMessages;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}) {
+  const titleId = useId();
+  const [value, setValue] = useState(() => formatCostMultiplier(row.account.contractCostMultiplier));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    const normalized = normalizeCostMultiplierInput(value);
+    if (normalized === null) {
+      setError(messages.accountCostRequired);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await service.updateAccount(row.account.id, row.account.version, {
+        contractCostMultiplier: normalized,
+      });
+      onSaved();
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <EnterpriseAdminModal
+      role="dialog"
+      labelledBy={titleId}
+      className="ea-model-edit-modal"
+      overlayClassName="ea-default-vendor-edit-overlay"
+      busy={busy}
+      onClose={onClose}
+    >
+      <header className="ea-drawer-header">
+        <h2 id={titleId}>{messages.accountCostTitle}</h2>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+      </header>
+      <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
+        <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.accountCostHint}</p>
+          {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
+          <label className="ea-form-field">
+            <span>{messages.accountCostMultiplierLabel}</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={value}
+              disabled={busy}
+              onChange={(event) => setValue(event.target.value)}
+              onBlur={() => {
+                if (normalizeCostMultiplierInput(value) !== null) setValue(formatCostMultiplier(value));
+              }}
+            />
+          </label>
+        </div>
+        <footer className="ea-drawer-footer">
+          <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+          <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+        </footer>
+      </form>
+    </EnterpriseAdminModal>
+  );
+}
+
+function DefaultVendorAccountCredentialsDialog({
+  row,
+  service,
+  messages,
+  onClose,
+}: {
+  readonly row: DefaultVendorAccountRow;
+  readonly service: EnterpriseAdminModelGroupsService;
+  readonly messages: ModelsPageMessages;
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  const [credentials, setCredentials] = useState<readonly EnterpriseAdminAccountCredential[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [credentialName, setCredentialName] = useState('');
+  const [secret, setSecret] = useState('');
+  const [priority, setPriority] = useState('100');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [pendingAction, setPendingAction] = useState<{
+    readonly kind: 'deactivate' | 'reactivate';
+    readonly credentialId: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    void service.listAccountCredentials(row.account.id, controller.signal).then((items) => {
+      if (!active || controller.signal.aborted) return;
+      setCredentials(items);
+    }).catch((reason: unknown) => {
+      if (!active || controller.signal.aborted) return;
+      setLoadError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    }).finally(() => {
+      if (active && !controller.signal.aborted) setLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [messages.operationFailed, revision, row.account.id, service]);
+
+  const resetCreateForm = (): void => {
+    setCredentialName('');
+    setSecret('');
+    setPriority('100');
+    setExpiresAt('');
+    setCreateOpen(false);
+  };
+
+  const createCredential = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    const name = credentialName.trim();
+    if (name.length === 0) {
+      setError(messages.defaultAccountsCredentialNameRequired);
+      return;
+    }
+    const secretValue = secret.trim();
+    if (secretValue.length === 0) {
+      setError(messages.defaultAccountsCredentialSecretRequired);
+      return;
+    }
+    const priorityValue = Number(priority);
+    if (!Number.isSafeInteger(priorityValue) || priorityValue < 0) {
+      setError(messages.defaultAccountsCredentialPriorityInvalid);
+      return;
+    }
+    let expiresAtValue: string | undefined;
+    if (expiresAt.trim().length > 0) {
+      const date = new Date(expiresAt);
+      if (Number.isNaN(date.getTime())) {
+        setError(messages.defaultAccountsCredentialExpiresInvalid);
+        return;
+      }
+      expiresAtValue = date.toISOString();
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await service.createAccountCredential(row.account.id, {
+        credentialName: name,
+        secret: secretValue,
+        priority: priorityValue,
+        ...(expiresAtValue === undefined ? {} : { expiresAt: expiresAtValue }),
+      });
+      resetCreateForm();
+      showSuccessToast(messages.defaultAccountsCredentialCreatedSuccess);
+      setRevision((current) => current + 1);
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deactivateCredential = async (credential: EnterpriseAdminAccountCredential): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await service.deleteAccountCredential(row.account.id, credential.id);
+      setPendingAction(null);
+      showSuccessToast(messages.defaultAccountsCredentialDeactivatedSuccess);
+      setRevision((current) => current + 1);
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reactivateCredential = async (credential: EnterpriseAdminAccountCredential): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await service.reactivateAccountCredential(row.account.id, credential.id, {
+        credentialName: messages.defaultAccountsCredentialReactivatedName,
+        priority: credential.priority,
+      });
+      setPendingAction(null);
+      showSuccessToast(messages.defaultAccountsCredentialReactivatedSuccess);
+      setRevision((current) => current + 1);
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasActiveCredential = credentials.some((credential) => credential.status === 1 && credential.isActive);
+
+  return (
+    <EnterpriseAdminModal
+      role="dialog"
+      labelledBy={titleId}
+      className="ea-default-vendor-edit-modal"
+      overlayClassName="ea-default-vendor-edit-overlay"
+      busy={busy}
+      onClose={onClose}
+    >
+      <header className="ea-drawer-header">
+        <div>
+          <h2 id={titleId}>{messages.defaultAccountsCredentialsTitle}</h2>
+          <small>{row.account.accountName} ({row.account.accountCode})</small>
+        </div>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+      </header>
+      <div className="ea-drawer-form">
+        <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.defaultAccountsCredentialsHint}</p>
+          {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
+          {row.account.status === 'active' && !loading && loadError === null && !hasActiveCredential ? (
+            <div className="ea-message" role="status">{messages.defaultAccountsCredentialNoActiveWarning}</div>
+          ) : null}
+          <div className="ea-credentials-section-head">
+            <strong>{messages.defaultAccountsCredentialsTitle}</strong>
+            <button
+              className="ea-button"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                if (createOpen) resetCreateForm();
+                else setCreateOpen(true);
+              }}
+            >
+              {createOpen ? messages.cancel : `+ ${messages.defaultAccountsCredentialAdd}`}
+            </button>
+          </div>
+          {createOpen ? (
+            <form className="ea-account-credential-form" onSubmit={(event) => void createCredential(event)}>
+              <label className="ea-form-field">
+                <span>{messages.defaultAccountsCredentialNameLabel}</span>
+                <input
+                  value={credentialName}
+                  disabled={busy}
+                  onChange={(event) => setCredentialName(event.target.value)}
+                />
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.defaultAccountsCredentialSecretLabel}</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={secret}
+                  disabled={busy}
+                  placeholder={messages.defaultAccountsCredentialSecretPlaceholder}
+                  onChange={(event) => setSecret(event.target.value)}
+                />
+              </label>
+              <div className="ea-account-credential-form-row">
+                <label className="ea-form-field">
+                  <span>{messages.defaultAccountsCredentialPriorityLabel}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={priority}
+                    disabled={busy}
+                    onChange={(event) => setPriority(event.target.value)}
+                  />
+                </label>
+                <label className="ea-form-field">
+                  <span>{messages.defaultAccountsCredentialExpiresLabel}</span>
+                  <input
+                    type="datetime-local"
+                    value={expiresAt}
+                    disabled={busy}
+                    onChange={(event) => setExpiresAt(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="ea-account-credential-form-actions">
+                <button className="ea-button is-primary" type="submit" disabled={busy}>
+                  {messages.defaultAccountsCredentialCreate}
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {loading ? (
+            <div className="ea-table-state" role="status">
+              <span className="ea-loading-dot" />
+              <strong>{messages.defaultAccountsCredentialsLoading}</strong>
+            </div>
+          ) : loadError !== null ? (
+            <div className="ea-table-state" role="alert">
+              <strong>{messages.defaultAccountsCredentialsLoadFailed}</strong>
+              <p>{loadError}</p>
+              <button className="ea-button" type="button" onClick={() => setRevision((current) => current + 1)}>
+                {messages.retry}
+              </button>
+            </div>
+          ) : credentials.length === 0 ? (
+            <div className="ea-group-access-empty">{messages.defaultAccountsCredentialsEmpty}</div>
+          ) : (
+            <ul className="ea-account-credential-list">
+              {credentials.map((credential) => {
+                const active = credential.status === 1 && credential.isActive;
+                const pending = pendingAction?.credentialId === credential.id ? pendingAction.kind : null;
+                const expiresText = formatAccountTimestamp(credential.expiresAt, messages.locale);
+                return (
+                  <li key={credential.id} className="ea-account-credential-item">
+                    <div className="ea-account-credential-main">
+                      <strong>{credential.credentialName}</strong>
+                      <small>
+                        {credential.maskedLabel ?? credential.credentialVersion}
+                        {` · ${messages.defaultAccountsCredentialPriorityLabel} ${credential.priority}`}
+                        {expiresText.length > 0 ? ` · ${expiresText}` : ''}
+                      </small>
+                    </div>
+                    <div className="ea-account-credential-actions">
+                      <span className={`ea-status-badge is-${active ? 'active' : 'inactive'}`}>
+                        <i />{active ? messages.defaultAccountsCredentialActive : messages.defaultAccountsCredentialInactive}
+                      </span>
+                      {pending === 'deactivate' ? (
+                        <>
+                          <button
+                            className="ea-button is-danger"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void deactivateCredential(credential)}
+                          >
+                            {messages.defaultAccountsCredentialConfirmDeactivate}
+                          </button>
+                          <button className="ea-button" type="button" disabled={busy} onClick={() => setPendingAction(null)}>
+                            {messages.cancel}
+                          </button>
+                        </>
+                      ) : pending === 'reactivate' ? (
+                        <>
+                          <button
+                            className="ea-button is-primary"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void reactivateCredential(credential)}
+                          >
+                            {messages.defaultAccountsCredentialConfirmReactivate}
+                          </button>
+                          <button className="ea-button" type="button" disabled={busy} onClick={() => setPendingAction(null)}>
+                            {messages.cancel}
+                          </button>
+                        </>
+                      ) : active ? (
+                        <button
+                          className="ea-button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setPendingAction({ kind: 'deactivate', credentialId: credential.id })}
+                        >
+                          {messages.defaultAccountsCredentialDeactivate}
+                        </button>
+                      ) : (
+                        <button
+                          className="ea-button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setPendingAction({ kind: 'reactivate', credentialId: credential.id })}
+                        >
+                          {messages.defaultAccountsCredentialReactivate}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <footer className="ea-drawer-footer">
+          <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.close}</button>
+        </footer>
+      </div>
+    </EnterpriseAdminModal>
+  );
+}
+
+function accountResourceKey(resourceCode: string, resourceGroupCode: string): string | null {
+  const resource = resourceCode.trim();
+  if (resource.length > 0) return `resource:${resource}`;
+  const group = resourceGroupCode.trim();
+  if (group.length > 0) return `group:${group}`;
+  return null;
+}
+
+function DefaultVendorAccountResourcesDialog({
+  row,
+  service,
+  messages,
+  onClose,
+  onSaved,
+}: {
+  readonly row: DefaultVendorAccountRow;
+  readonly service: EnterpriseAdminModelGroupsService;
+  readonly messages: ModelsPageMessages;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}) {
+  const titleId = useId();
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [catalog, setCatalog] = useState<EnterpriseAdminResourceCatalog | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [existingAllowByKey, setExistingAllowByKey] = useState<ReadonlyMap<string, EnterpriseAdminAccountResource>>(new Map());
+  const [denyEntitlements, setDenyEntitlements] = useState<readonly EnterpriseAdminAccountResource[]>([]);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    void Promise.all([
+      service.getResourceCatalog(controller.signal),
+      service.listAccountResources(row.account.id, controller.signal),
+    ]).then(([nextCatalog, entitlements]) => {
+      if (!active || controller.signal.aborted) return;
+      const allowKeys = new Set<string>();
+      const allowByKey = new Map<string, EnterpriseAdminAccountResource>();
+      const denied: EnterpriseAdminAccountResource[] = [];
+      for (const entitlement of entitlements) {
+        if (entitlement.grantType === 'deny') {
+          denied.push(entitlement);
+          continue;
+        }
+        const key = accountResourceKey(entitlement.resourceCode, entitlement.resourceGroupCode);
+        if (key === null) continue;
+        allowKeys.add(key);
+        allowByKey.set(key, entitlement);
+      }
+      setCatalog(nextCatalog);
+      setSelectedKeys(allowKeys);
+      setExistingAllowByKey(allowByKey);
+      setDenyEntitlements(denied);
+    }).catch((reason: unknown) => {
+      if (!active || controller.signal.aborted) return;
+      setLoadError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    }).finally(() => {
+      if (active && !controller.signal.aborted) setLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [messages.operationFailed, revision, row.account.id, service]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleGroups = catalog === null
+    ? []
+    : catalog.resourceGroups.filter((group) => (
+      normalizedQuery.length === 0
+      || group.groupName.toLowerCase().includes(normalizedQuery)
+      || group.groupCode.toLowerCase().includes(normalizedQuery)
+    ));
+  const visibleResources = catalog === null
+    ? []
+    : catalog.resources.filter((resource) => (
+      normalizedQuery.length === 0
+      || resource.displayName.toLowerCase().includes(normalizedQuery)
+      || resource.resourceCode.toLowerCase().includes(normalizedQuery)
+      || (resource.vendorCode?.toLowerCase().includes(normalizedQuery) ?? false)
+    ));
+
+  const toggleKey = (key: string): void => {
+    setSelectedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const saveResources = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const items: EnterpriseAdminAccountResourceInput[] = [];
+      for (const entitlement of denyEntitlements) {
+        items.push({
+          resourceCode: entitlement.resourceCode.trim().length > 0 ? entitlement.resourceCode.trim() : null,
+          resourceGroupCode: entitlement.resourceGroupCode.trim().length > 0 ? entitlement.resourceGroupCode.trim() : null,
+          grantType: 'deny',
+          priority: entitlement.priority,
+          status: entitlement.status,
+        });
+      }
+      for (const key of selectedKeys) {
+        const separator = key.indexOf(':');
+        const kind = key.slice(0, separator);
+        const code = key.slice(separator + 1);
+        const existing = existingAllowByKey.get(key);
+        items.push({
+          ...(kind === 'resource' ? { resourceCode: code } : { resourceGroupCode: code }),
+          grantType: 'allow',
+          priority: existing?.priority ?? 100,
+          status: existing?.status ?? 1,
+        });
+      }
+      await service.replaceAccountResources(row.account.id, row.account.version, items);
+      onSaved();
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <EnterpriseAdminModal
+      role="dialog"
+      labelledBy={titleId}
+      className="ea-default-vendor-edit-modal"
+      overlayClassName="ea-default-vendor-edit-overlay"
+      busy={busy}
+      onClose={onClose}
+    >
+      <header className="ea-drawer-header">
+        <div>
+          <h2 id={titleId}>{messages.defaultAccountsResourcesTitle}</h2>
+          <small>{row.account.accountName} ({row.account.accountCode})</small>
+        </div>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+      </header>
+      <div className="ea-drawer-form">
+        <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.defaultAccountsResourcesHint}</p>
+          {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
+          {loading ? (
+            <div className="ea-table-state" role="status">
+              <span className="ea-loading-dot" />
+              <strong>{messages.defaultAccountsResourcesLoading}</strong>
+            </div>
+          ) : loadError !== null ? (
+            <div className="ea-table-state" role="alert">
+              <strong>{messages.defaultAccountsResourcesLoadFailed}</strong>
+              <p>{loadError}</p>
+              <button className="ea-button" type="button" onClick={() => setRevision((current) => current + 1)}>
+                {messages.retry}
+              </button>
+            </div>
+          ) : catalog === null || (catalog.resources.length === 0 && catalog.resourceGroups.length === 0) ? (
+            <div className="ea-group-access-empty">{messages.defaultAccountsResourcesEmpty}</div>
+          ) : (
+            <div className="ea-resource-picker">
+              <input
+                type="search"
+                className="ea-resource-picker-search"
+                value={query}
+                aria-label={messages.defaultAccountsResourcesSearchPlaceholder}
+                placeholder={messages.defaultAccountsResourcesSearchPlaceholder}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div className="ea-resource-picker-meta">
+                <span>{interpolateSupportedModels(messages.defaultAccountsResourcesSelectedCount, {
+                  count: selectedKeys.size,
+                })}</span>
+                {denyEntitlements.length > 0 ? (
+                  <span>{interpolateSupportedModels(messages.defaultAccountsResourcesDenyPreserved, {
+                    count: denyEntitlements.length,
+                  })}</span>
+                ) : null}
+              </div>
+              {visibleGroups.length === 0 && visibleResources.length === 0 ? (
+                <div className="ea-group-access-empty">{messages.defaultAccountsResourcesEmpty}</div>
+              ) : (
+                <div className="ea-resource-picker-list">
+                  {visibleGroups.length > 0 ? (
+                    <section className="ea-resource-picker-section">
+                      <strong>{messages.defaultAccountsResourcesGroups}</strong>
+                      <ul className="ea-resource-picker-options">
+                        {visibleGroups.map((group) => {
+                          const key = `group:${group.groupCode}`;
+                          return (
+                            <li key={key}>
+                              <label className="ea-resource-picker-option">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedKeys.has(key)}
+                                  disabled={busy}
+                                  onChange={() => toggleKey(key)}
+                                />
+                                <span>
+                                  <strong>{group.groupName}</strong>
+                                  <small>{group.groupCode}</small>
+                                </span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ) : null}
+                  {visibleResources.length > 0 ? (
+                    <section className="ea-resource-picker-section">
+                      <strong>{messages.defaultAccountsResourcesItems}</strong>
+                      <ul className="ea-resource-picker-options">
+                        {visibleResources.map((resource) => {
+                          const key = `resource:${resource.resourceCode}`;
+                          return (
+                            <li key={key}>
+                              <label className="ea-resource-picker-option">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedKeys.has(key)}
+                                  disabled={busy}
+                                  onChange={() => toggleKey(key)}
+                                />
+                                <span>
+                                  <strong>{resource.displayName}</strong>
+                                  <small>
+                                    {resource.resourceCode}
+                                    {resource.vendorCode !== null && resource.vendorCode.trim().length > 0
+                                      ? ` · ${resource.vendorCode}`
+                                      : ''}
+                                  </small>
+                                </span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <footer className="ea-drawer-footer">
+          <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+          <button
+            className="ea-button is-primary"
+            type="button"
+            disabled={busy || loading || loadError !== null || catalog === null}
+            onClick={() => void saveResources()}
+          >
+            {busy ? messages.saving : messages.defaultAccountsResourcesSave}
+          </button>
+        </footer>
+      </div>
+    </EnterpriseAdminModal>
+  );
+}
+
 export function DefaultVendorAccountsView({
   service,
   modelsService,
@@ -705,30 +1907,44 @@ export function DefaultVendorAccountsView({
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
   readonly locale: 'zh-CN' | 'en-US';
-  readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated' | 'initialized') => void;
+  readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated' | 'initialized' | 'enabled' | 'disabled' | 'deleted') => void;
   readonly onError: (reason: unknown) => void;
 }) {
   const [rows, setRows] = useState<readonly DefaultVendorAccountRow[]>([]);
   const [suppliers, setSuppliers] = useState<readonly EnterpriseAdminUpstreamSupplier[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [revision, setRevision] = useState(0);
-  const [membersByGroup, setMembersByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
   const [editorKey, setEditorKey] = useState<string | null>(null);
   const [commerceTarget, setCommerceTarget] = useState<{ kind: 'recharge' | 'coupon' | 'subscription'; rowKey: string } | null>(null);
   const [creating, setCreating] = useState<'official' | 'relay' | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [initializing, setInitializing] = useState(false);
-  const [initializeSummary, setInitializeSummary] = useState<string | null>(null);
+  const [busyRowKeys, setBusyRowKeys] = useState<ReadonlySet<string>>(new Set());
+  const busyRowKeysRef = useRef<Set<string>>(new Set());
+  const [deleteTargetKey, setDeleteTargetKey] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteBusyRef = useRef(false);
+  const [credentialsTargetKey, setCredentialsTargetKey] = useState<string | null>(null);
+  const [costTargetKey, setCostTargetKey] = useState<string | null>(null);
+  const [resourcesTargetKey, setResourcesTargetKey] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [kindFilter, setKindFilter] = useState<DefaultVendorAccountKindFilter>('all');
+  const [groupConfigFilter, setGroupConfigFilter] = useState<DefaultVendorAccountModelConfigFilter>('all');
+  const [groupIdFilter, setGroupIdFilter] = useState('');
+  const [modalityFilters, setModalityFilters] = useState<readonly EnterpriseAdminAccountGroupModality[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_VENDOR_PAGE_SIZE);
+  const kindFilterName = useId();
+  const configFilterName = useId();
   const createMenuRef = useRef<HTMLDivElement>(null);
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
   const runInitialization = async (): Promise<void> => {
     if (initializing) return;
     setInitializing(true);
-    setInitializeSummary(null);
     try {
       const result = await service.initializeDefaultAccounts(locale);
-      setInitializeSummary(interpolateSupportedModels(messages.defaultAccountsInitializeSuccess, {
+      showSuccessToast(interpolateSupportedModels(messages.defaultAccountsInitializeSuccess, {
         accounts: result.accountsCreated,
         groups: result.groupsCreated,
       }));
@@ -749,6 +1965,60 @@ export function DefaultVendorAccountsView({
     });
     refresh();
   }, [refresh]);
+  const runRowAction = async (rowKey: string, action: () => Promise<void>): Promise<void> => {
+    if (busyRowKeysRef.current.has(rowKey)) return;
+    busyRowKeysRef.current.add(rowKey);
+    setBusyRowKeys(new Set(busyRowKeysRef.current));
+    try {
+      await action();
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      busyRowKeysRef.current.delete(rowKey);
+      setBusyRowKeys(new Set(busyRowKeysRef.current));
+    }
+  };
+  const toggleRowStatus = (row: DefaultVendorAccountRow): void => {
+    void runRowAction(row.key, async () => {
+      const nextStatus = row.account.status === 'active' ? 'inactive' : 'active';
+      await service.updateAccount(row.account.id, row.account.version, { status: nextStatus });
+      refresh();
+      onSaved(nextStatus === 'active' ? 'enabled' : 'disabled');
+    });
+  };
+  const verifyRow = (row: DefaultVendorAccountRow): void => {
+    void runRowAction(row.key, async () => {
+      const result = await service.verifyAccount(row.account.id);
+      const meta = interpolateSupportedModels(messages.defaultAccountsVerifyMeta, {
+        status: result.statusCode ?? '-',
+        latency: result.latencyMs.trim().length > 0 ? result.latencyMs : '-',
+      });
+      const detail = result.message.trim().length > 0
+        ? `${meta}${interpolateSupportedModels(messages.defaultAccountsVerifyMessageSuffix, {
+          message: result.message.trim(),
+        })}`
+        : meta;
+      if (result.success) showSuccessToast(messages.defaultAccountsVerifySuccess, detail);
+      else showErrorToast(messages.defaultAccountsVerifyFailed, detail);
+      refresh();
+    });
+  };
+  const confirmDeleteRow = async (row: DefaultVendorAccountRow): Promise<void> => {
+    if (deleteBusyRef.current) return;
+    deleteBusyRef.current = true;
+    setDeleteBusy(true);
+    try {
+      await service.deleteAccount(row.account.id, row.account.version);
+      setDeleteTargetKey(null);
+      refresh();
+      onSaved('deleted');
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      deleteBusyRef.current = false;
+      setDeleteBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!createMenuOpen) return undefined;
@@ -797,43 +2067,102 @@ export function DefaultVendorAccountsView({
     };
   }, [revision, service]);
 
-  const referencedGroupIds = useMemo(
-    () => [...new Set(rows.flatMap((row) => row.account.groupIds))],
-    [rows],
-  );
-
-  useEffect(() => {
-    if (state !== 'ready' || referencedGroupIds.length === 0) {
-      setMembersByGroup({});
-      return undefined;
-    }
-    let cancelled = false;
-    void Promise.all(referencedGroupIds.map(async (id) => [id, await service.listMembers(id)] as const))
-      .then((entries) => {
-        if (cancelled) return;
-        setMembersByGroup(Object.fromEntries(entries));
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) onError(reason);
-      });
-    return () => { cancelled = true; };
-  }, [onError, referencedGroupIds, service, state]);
+  const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
 
   const groupsForRow = (row: DefaultVendorAccountRow): readonly EnterpriseAdminUpstreamAccountGroup[] => (
     row.account.groupIds
-      .map((id) => groups.find((group) => group.id === id))
+      .map((id) => groupById.get(id))
       .filter((group): group is EnterpriseAdminUpstreamAccountGroup => group !== undefined)
   );
 
   const membershipsForRow = (row: DefaultVendorAccountRow): readonly {
     readonly group: EnterpriseAdminUpstreamAccountGroup;
-    readonly member: EnterpriseAdminAccountGroupMember;
-  }[] => groupsForRow(row).flatMap((group) => {
-    const member = membersByGroup[group.id]?.find((entry) => entry.accountId === row.account.id);
-    return member === undefined ? [] : [{ group, member }];
-  });
+    readonly member: Pick<EnterpriseAdminAccountGroupMember, 'supportedModels'>;
+  }[] => {
+    // Accounts embed their membership configuration from the owning account
+    // list/detail read; never resolve group membership per row.
+    const embeddedByGroup = new Map(
+      row.account.memberships.map((membership) => [membership.accountGroupId, membership]),
+    );
+    return groupsForRow(row).flatMap((group) => {
+      const embedded = embeddedByGroup.get(group.id);
+      return embedded === undefined ? [] : [{ group, member: embedded }];
+    });
+  };
 
-  const columns = 6;
+  const groupOptions = useMemo(() => {
+    const referenced = new Map<string, EnterpriseAdminUpstreamAccountGroup>();
+    for (const row of rows) {
+      for (const id of row.account.groupIds) {
+        const group = groupById.get(id);
+        if (group !== undefined) referenced.set(group.id, group);
+      }
+    }
+    return [...referenced.values()].sort((left, right) => left.groupName.localeCompare(right.groupName));
+  }, [groupById, rows]);
+
+  useEffect(() => {
+    if (groupIdFilter !== '' && !groupOptions.some((group) => group.id === groupIdFilter)) {
+      setGroupIdFilter('');
+    }
+  }, [groupIdFilter, groupOptions]);
+
+  const filteredRows = useMemo(
+    () => filterDefaultVendorAccountRows(rows, groups, {
+      keyword,
+      kind: kindFilter,
+      groupId: groupIdFilter,
+      modelConfig: groupConfigFilter,
+      modalities: modalityFilters,
+    }),
+    [groupIdFilter, groupConfigFilter, groups, keyword, kindFilter, modalityFilters, rows],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [groupConfigFilter, groupIdFilter, keyword, kindFilter, modalityFilters]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStartIndex = (currentPage - 1) * pageSize;
+  const pagedRows = filteredRows.slice(pageStartIndex, pageStartIndex + pageSize);
+  const pageFrom = filteredRows.length === 0 ? 0 : pageStartIndex + 1;
+  const pageTo = Math.min(filteredRows.length, pageStartIndex + pagedRows.length);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+  const filtersActive = keyword.trim() !== ''
+    || kindFilter !== 'all'
+    || groupConfigFilter !== 'all'
+    || groupIdFilter !== ''
+    || modalityFilters.length > 0;
+  const resetAccountFilters = (): void => {
+    setKeyword('');
+    setKindFilter('all');
+    setGroupConfigFilter('all');
+    setGroupIdFilter('');
+    setModalityFilters([]);
+  };
+  const toggleModalityFilter = (modality: EnterpriseAdminAccountGroupModality, checked: boolean): void => {
+    setModalityFilters((current) => ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES.filter((entry) => (
+      entry === modality ? checked : current.includes(entry)
+    )));
+  };
+
+  const columns = 7;
+  const deleteTargetRow = deleteTargetKey === null
+    ? null
+    : rows.find((row) => row.key === deleteTargetKey) ?? null;
+  const credentialsTargetRow = credentialsTargetKey === null
+    ? null
+    : rows.find((row) => row.key === credentialsTargetKey) ?? null;
+  const costTargetRow = costTargetKey === null
+    ? null
+    : rows.find((row) => row.key === costTargetKey) ?? null;
+  const resourcesTargetRow = resourcesTargetKey === null
+    ? null
+    : rows.find((row) => row.key === resourcesTargetKey) ?? null;
   return (
     <section className="ea-panel ea-table-panel">
       <div className="ea-table-toolbar">
@@ -898,9 +2227,123 @@ export function DefaultVendorAccountsView({
           ) : null}
         </div>
       </div>
-      {initializeSummary === null ? null : (
-        <div className="ea-message is-success" role="status">{initializeSummary}</div>
-      )}
+      <div
+        className="ea-default-vendor-filters"
+        role="group"
+        aria-label={messages.defaultAccountsFiltersLabel}
+      >
+        <label className="ea-search-field">
+          <input
+            value={keyword}
+            placeholder={messages.defaultAccountsSearchPlaceholder}
+            aria-label={messages.defaultAccountsSearchLabel}
+            disabled={state === 'loading'}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          {keyword.length > 0 ? (
+            <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+          ) : null}
+        </label>
+        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterKindLabel}>
+          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
+            {messages.defaultAccountsFilterKindLabel}
+          </span>
+          {([
+            { value: 'all', label: messages.tabAll },
+            { value: 'official', label: messages.supplierOfficial },
+            { value: 'relay', label: messages.supplierRelay },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${kindFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={kindFilterName}
+                value={option.value}
+                checked={kindFilter === option.value}
+                disabled={state === 'loading'}
+                onChange={() => setKindFilter(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterConfigLabel}>
+          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
+            {messages.defaultAccountsFilterConfigLabel}
+          </span>
+          {([
+            { value: 'all', label: messages.tabAll },
+            { value: 'configured', label: messages.defaultAccountsFilterConfigured },
+            { value: 'unconfigured', label: messages.defaultAccountsFilterUnconfigured },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${groupConfigFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={configFilterName}
+                value={option.value}
+                checked={groupConfigFilter === option.value}
+                disabled={state === 'loading'}
+                onChange={() => setGroupConfigFilter(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="ea-select-field ea-default-vendor-filter-group">
+          <span>{messages.defaultAccountsFilterGroupLabel}</span>
+          <select
+            aria-label={messages.defaultAccountsFilterGroupLabel}
+            value={groupIdFilter}
+            disabled={state === 'loading' || groupOptions.length === 0}
+            onChange={(event) => setGroupIdFilter(event.target.value)}
+          >
+            <option value="">{messages.defaultAccountsFilterGroupAll}</option>
+            {groupOptions.map((group) => (
+              <option key={group.id} value={group.id}>{group.groupName}</option>
+            ))}
+          </select>
+        </label>
+        <fieldset
+          className="ea-default-vendor-modality-filter"
+          aria-label={messages.defaultAccountsFilterModalityLabel}
+          title={messages.defaultAccountsFilterModalityHint}
+        >
+          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
+            {messages.defaultAccountsFilterModalityLabel}
+          </span>
+          {ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES.map((modality) => {
+            const checked = modalityFilters.includes(modality);
+            return (
+              <label
+                key={modality}
+                className={`ea-default-vendor-modality-option${checked ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={state === 'loading'}
+                  onChange={(event) => toggleModalityFilter(modality, event.currentTarget.checked)}
+                />
+                <span>{accountModalityLabel(modality, messages)}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <span className="ea-toolbar-spacer" />
+        <button
+          className="ea-button"
+          type="button"
+          disabled={!filtersActive}
+          onClick={resetAccountFilters}
+        >
+          {messages.defaultAccountsFilterReset}
+        </button>
+      </div>
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-default-vendor-table">
           <thead>
@@ -910,7 +2353,8 @@ export function DefaultVendorAccountsView({
               <th>{messages.defaultAccountsGroupLabel}</th>
               <th>{messages.defaultAccountsBaseUrlLabel}</th>
               <th>{messages.supportedModelsLabel}</th>
-              <th>{messages.actions}</th>
+              <th>{messages.status}</th>
+              <th className="ea-action-cell">{messages.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -918,16 +2362,28 @@ export function DefaultVendorAccountsView({
               <tr><td colSpan={columns}><TableState title={messages.defaultAccountsLoading} loading /></td></tr>
             ) : state === 'failed' ? (
               <tr><td colSpan={columns}><TableState alert title={messages.defaultAccountsLoadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={columns}><TableState title={messages.defaultAccountsEmpty} description={messages.defaultAccountsEmptyHint} /></td></tr>
-            ) : rows.map((row) => {
+            ) : filteredRows.length === 0 ? (
+              <tr>
+                <td colSpan={columns}>
+                  <TableState
+                    title={rows.length === 0 ? messages.defaultAccountsEmpty : messages.defaultAccountsFilterNoResults}
+                    description={rows.length === 0 ? messages.defaultAccountsEmptyHint : messages.defaultAccountsFilterNoResultsHint}
+                    action={rows.length === 0 ? undefined : (
+                      <button className="ea-button" type="button" onClick={resetAccountFilters}>
+                        {messages.defaultAccountsFilterReset}
+                      </button>
+                    )}
+                  />
+                </td>
+              </tr>
+            ) : pagedRows.map((row) => {
               const rowGroups = groupsForRow(row);
               const rowMemberships = membershipsForRow(row);
               const baseUrl = row.account.defaultBaseUrl ?? row.supplier?.defaultBaseUrl ?? '';
               return (
                 <tr key={row.key}>
                   <td>
-                    <strong>{row.vendorLabel}</strong>
+                    <strong title={row.vendorLabel}>{row.vendorLabel}</strong>
                     {row.kind === 'relay' ? (
                       <>
                         <br />
@@ -936,43 +2392,42 @@ export function DefaultVendorAccountsView({
                     ) : null}
                   </td>
                   <td>
-                    <strong>{row.account.accountName}</strong>
+                    <strong title={row.account.accountName}>{row.account.accountName}</strong>
                     <br />
                     <small>{row.account.accountCode}</small>
                   </td>
                   <td>
-                    {rowGroups.length === 0
-                      ? <small>{messages.defaultAccountsNoGroupHint}</small>
-                      : rowGroups.map((group) => (
-                        <span className="ea-default-vendor-group-chip" key={group.id}>
-                          {group.groupName} ×{formatSaleMultiplier(group.saleMultiplier)}
-                        </span>
-                      ))}
+                    <DefaultVendorGroupsCell groups={rowGroups} messages={messages} />
                   </td>
-                  <td>{baseUrl === '' ? messages.notProvided : baseUrl}</td>
-                  <td>
-                    {rowMemberships.length === 0 ? <small>{messages.memberSupportedModelsInherited}</small> : rowMemberships.map(({ group, member }) => (
-                      <div key={group.id} className="ea-default-vendor-membership-models">
-                        <span>{group.groupName}</span>
-                        <small>
-                          {member.supportedModels.length === 0
-                            ? messages.memberSupportedModelsInherited
-                            : formatModelEntryLines(member.supportedModels)}
-                        </small>
-                      </div>
-                    ))}
+                  <td className="ea-default-vendor-base-url-cell">
+                    {baseUrl === ''
+                      ? <small>{messages.notProvided}</small>
+                      : <span className="ea-default-vendor-base-url" title={baseUrl}>{baseUrl}</span>}
                   </td>
                   <td>
-                    <div className="ea-default-vendor-actions">
-                      {row.kind === 'relay' && row.supplier !== undefined ? (
-                        <>
-                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'recharge', rowKey: row.key })}>{messages.relayRechargeAction}</button>
-                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'coupon', rowKey: row.key })}>{messages.relayCouponAction}</button>
-                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'subscription', rowKey: row.key })}>{messages.relaySubscriptionAction}</button>
-                        </>
-                      ) : null}
-                      <button className="ea-button" type="button" onClick={() => setEditorKey(row.key)}>{messages.edit}</button>
-                    </div>
+                    <DefaultVendorModelsCell memberships={rowMemberships} messages={messages} />
+                  </td>
+                  <td className="ea-default-vendor-status-cell">
+                    <span className={`ea-status-badge is-${row.account.status === 'active' ? 'active' : 'inactive'}`}>
+                      <i />{row.account.status === 'active' ? messages.statusActive : messages.statusInactive}
+                    </span>
+                  </td>
+                  <td>
+                    <DefaultVendorAccountActions
+                      row={row}
+                      busy={busyRowKeys.has(row.key)}
+                      messages={messages}
+                      onToggleStatus={() => toggleRowStatus(row)}
+                      onEdit={() => setEditorKey(row.key)}
+                      onRecharge={() => setCommerceTarget({ kind: 'recharge', rowKey: row.key })}
+                      onCoupon={() => setCommerceTarget({ kind: 'coupon', rowKey: row.key })}
+                      onSubscription={() => setCommerceTarget({ kind: 'subscription', rowKey: row.key })}
+                      onVerify={() => verifyRow(row)}
+                      onCredentials={() => setCredentialsTargetKey(row.key)}
+                      onResources={() => setResourcesTargetKey(row.key)}
+                      onCost={() => setCostTargetKey(row.key)}
+                      onDelete={() => setDeleteTargetKey(row.key)}
+                    />
                   </td>
                 </tr>
               );
@@ -980,6 +2435,69 @@ export function DefaultVendorAccountsView({
           </tbody>
         </table>
       </div>
+      {state === 'ready' && filteredRows.length > 0 ? (
+        <DefaultVendorAccountsPagination
+          page={currentPage}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          total={filteredRows.length}
+          from={pageFrom}
+          to={pageTo}
+          locale={locale}
+          messages={messages}
+          onPage={setPage}
+          onPageSize={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+      ) : null}
+      {deleteTargetRow !== null ? (
+        <ConfirmDefaultVendorAccountDelete
+          row={deleteTargetRow}
+          busy={deleteBusy}
+          messages={messages}
+          onClose={() => { if (!deleteBusy) setDeleteTargetKey(null); }}
+          onConfirm={() => void confirmDeleteRow(deleteTargetRow)}
+        />
+      ) : null}
+      {credentialsTargetRow !== null ? (
+        <DefaultVendorAccountCredentialsDialog
+          key={`credentials:${credentialsTargetRow.key}`}
+          row={credentialsTargetRow}
+          service={service}
+          messages={messages}
+          onClose={() => setCredentialsTargetKey(null)}
+        />
+      ) : null}
+      {costTargetRow !== null ? (
+        <DefaultVendorAccountCostDialog
+          key={`cost:${costTargetRow.key}`}
+          row={costTargetRow}
+          service={service}
+          messages={messages}
+          onClose={() => setCostTargetKey(null)}
+          onSaved={() => {
+            setCostTargetKey(null);
+            showSuccessToast(messages.costMultiplierUpdatedSuccess);
+            refresh();
+          }}
+        />
+      ) : null}
+      {resourcesTargetRow !== null ? (
+        <DefaultVendorAccountResourcesDialog
+          key={`resources:${resourcesTargetRow.key}`}
+          row={resourcesTargetRow}
+          service={service}
+          messages={messages}
+          onClose={() => setResourcesTargetKey(null)}
+          onSaved={() => {
+            setResourcesTargetKey(null);
+            showSuccessToast(messages.defaultAccountsResourcesSavedSuccess);
+            refresh();
+          }}
+        />
+      ) : null}
       {editorKey !== null ? (
         <DefaultVendorAccountDialog
           key={editorKey}
@@ -1049,6 +2567,10 @@ export function DefaultVendorAccountsView({
           groups={groups}
           messages={messages}
           onSupplierCreated={registerCreatedSupplier}
+          onOpenExistingRow={(rowKey) => {
+            setCreating(null);
+            setEditorKey(rowKey);
+          }}
           onClose={() => setCreating(null)}
           onSaved={() => {
             setCreating(null);
@@ -1108,7 +2630,7 @@ function DefaultVendorAccountDialog({
   });
   const [baseUrl, setBaseUrl] = useState(() => row?.account.defaultBaseUrl ?? '');
   const [supportedByGroup, setSupportedByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminSupplierModelEntry[]>>>({});
-  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountGroupMember>>>({});
+  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountMembership>>>({});
   const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1140,43 +2662,23 @@ function DefaultVendorAccountDialog({
       setMembershipByGroup({});
       setSupportedByGroup({});
       setMembershipsLoading(false);
-      return undefined;
+      return;
     }
-    const groupIds = row.account.groupIds;
-    if (groupIds.length === 0) {
-      setMembershipByGroup({});
-      setSupportedByGroup({});
-      setMembershipsLoading(false);
-      return undefined;
+    const embeddedByGroup = new Map(
+      row.account.memberships.map((membership) => [membership.accountGroupId, membership]),
+    );
+    const initialMembership: Record<string, EnterpriseAdminAccountMembership> = {};
+    const initialSupported: Record<string, readonly EnterpriseAdminSupplierModelEntry[]> = {};
+    for (const groupId of row.account.groupIds) {
+      const embedded = embeddedByGroup.get(groupId);
+      if (embedded === undefined) continue;
+      initialMembership[groupId] = embedded;
+      initialSupported[groupId] = embedded.supportedModels;
     }
-    let cancelled = false;
-    setMembershipsLoading(true);
-    void Promise.all(groupIds.map((groupId) => service.listMembers(groupId))).then((results) => {
-      if (cancelled) return;
-      const nextMembership: Record<string, EnterpriseAdminAccountGroupMember> = {};
-      const nextSupported: Record<string, readonly EnterpriseAdminSupplierModelEntry[]> = {};
-      results.forEach((members, index) => {
-        const groupId = groupIds[index];
-        if (groupId === undefined) return;
-        const member = members.find((entry) => entry.accountId === row.account.id);
-        if (member !== undefined) {
-          nextMembership[groupId] = member;
-          nextSupported[groupId] = member.supportedModels;
-        }
-      });
-      setMembershipByGroup(nextMembership);
-      setSupportedByGroup(nextSupported);
-    }).catch((reason: unknown) => {
-      if (!cancelled) {
-        setError(reason instanceof Error && reason.message.trim() !== ''
-          ? reason.message
-          : messages.operationFailed);
-      }
-    }).finally(() => {
-      if (!cancelled) setMembershipsLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [messages.operationFailed, row, service]);
+    setMembershipByGroup(initialMembership);
+    setSupportedByGroup(initialSupported);
+    setMembershipsLoading(false);
+  }, [row]);
 
   const changeRow = (nextKey: string): void => {
     const nextRow = rows.find((entry) => entry.key === nextKey) ?? null;
@@ -1381,6 +2883,10 @@ function defaultCreateDraft(
   };
 }
 
+function draftFromCandidate(candidate: DefaultVendorCreateCandidate | undefined): DefaultVendorCreateDraft {
+  return candidate === undefined ? EMPTY_CREATE_DRAFT : defaultCreateDraft(candidate);
+}
+
 /** Default selection for a new default account: the vendor's preferred 1.0x group (LLM first). */
 function initialSelectedGroupIds(
   vendor: string,
@@ -1424,6 +2930,7 @@ const FALLBACK_AUTH_METHODS: readonly EnterpriseAdminSupplierAuthMethod[] = [
 interface SupplierPickerItem {
   readonly supplier: EnterpriseAdminUpstreamSupplier;
   readonly vendor?: string;
+  readonly existing?: boolean;
 }
 
 interface SupplierPickerCreateContext {
@@ -1548,7 +3055,7 @@ function SupplierPickerDialog({
           </div>
         ) : (
           <ul className="ea-supplier-picker-list">
-            {visibleItems.map(({ supplier, vendor }) => (
+            {visibleItems.map(({ supplier, vendor, existing }) => (
               <li key={supplier.id}>
                 <label className={`ea-supplier-picker-option${localSelected === supplier.id ? ' is-selected' : ''}`}>
                   <input
@@ -1561,6 +3068,9 @@ function SupplierPickerDialog({
                     <strong>
                       {supplierDisplayName(supplier)}
                       <small>({supplier.supplierCode})</small>
+                      {existing === true ? (
+                        <span className="ea-supplier-picker-badge">{messages.supplierPickerExistingDefault}</span>
+                      ) : null}
                     </strong>
                     <small>
                       {vendor !== undefined && vendor.length > 0 ? `${vendor} · ` : ''}
@@ -1856,6 +3366,7 @@ function CreateDefaultVendorAccountDialog({
   groups,
   messages,
   onSupplierCreated,
+  onOpenExistingRow,
   onClose,
   onSaved,
 }: {
@@ -1866,6 +3377,7 @@ function CreateDefaultVendorAccountDialog({
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
   readonly onSupplierCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
+  readonly onOpenExistingRow: (rowKey: string) => void;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }) {
@@ -1873,20 +3385,24 @@ function CreateDefaultVendorAccountDialog({
   const supplierPickerTitleId = useId();
   const accountNameRef = useRef<HTMLInputElement>(null);
   const candidates = useMemo(() => defaultVendorCreateCandidates(suppliers, rows), [rows, suppliers]);
+  const creatableCandidates = useMemo(
+    () => candidates.filter((entry) => entry.existingRow === undefined),
+    [candidates],
+  );
   const [supplierPickerOpen, setSupplierPickerOpen] = useState(false);
   const [draft, setDraft] = useState<DefaultVendorCreateDraft>(() => (
-    candidates[0] === undefined ? EMPTY_CREATE_DRAFT : defaultCreateDraft(candidates[0])
+    draftFromCandidate(creatableCandidates[0])
   ));
   const [authMethods, setAuthMethods] = useState<readonly EnterpriseAdminSupplierAuthMethod[]>([]);
   const [apiKey, setApiKey] = useState('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => (
-    candidates[0] === undefined ? [] : initialSelectedGroupIds(candidates[0].vendor, groups)
+    creatableCandidates[0] === undefined ? [] : initialSelectedGroupIds(creatableCandidates[0].vendor, groups)
   ));
   const [supportedByGroup, setSupportedByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminSupplierModelEntry[]>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const candidate = candidates.find((entry) => entry.vendor === draft.vendor);
+  const candidate = candidates.find((entry) => entry.vendor === draft.vendor && entry.existingRow === undefined);
   const supplier = candidate?.supplier;
   const candidateGroups = useMemo(
     () => vendorOnePointZeroGroups(groups, draft.vendor),
@@ -1927,7 +3443,7 @@ function CreateDefaultVendorAccountDialog({
   }, [service, supplier]);
 
   const changeVendor = (nextVendor: string): void => {
-    const next = candidates.find((entry) => entry.vendor === nextVendor);
+    const next = candidates.find((entry) => entry.vendor === nextVendor && entry.existingRow === undefined);
     if (next === undefined) return;
     setDraft(defaultCreateDraft(next));
     setAuthMethods([]);
@@ -1949,7 +3465,7 @@ function CreateDefaultVendorAccountDialog({
     if (busy) return;
     setError(null);
     if (supplier === undefined) {
-      setError(candidates.length === 0
+      setError(creatableCandidates.length === 0
         ? messages.defaultAccountsNoVendorCandidate
         : messages.supplierPickerRequired);
       return;
@@ -2026,7 +3542,7 @@ function CreateDefaultVendorAccountDialog({
             supplier={supplier}
             vendor={candidate?.vendor}
             disabled={busy}
-            hint={candidates.length === 0 ? messages.defaultAccountsNoVendorCandidate : undefined}
+            hint={creatableCandidates.length === 0 ? messages.defaultAccountsNoVendorCandidate : undefined}
             onOpen={() => setSupplierPickerOpen(true)}
           />
           {supplier === undefined ? null : (
@@ -2107,7 +3623,11 @@ function CreateDefaultVendorAccountDialog({
         <SupplierPickerDialog
           titleId={supplierPickerTitleId}
           title={messages.supplierPickerTitle}
-          items={candidates.map((entry) => ({ supplier: entry.supplier, vendor: entry.vendor }))}
+          items={candidates.map((entry) => ({
+            supplier: entry.supplier,
+            vendor: entry.vendor,
+            existing: entry.existingRow !== undefined,
+          }))}
           selectedSupplierId={supplier?.id ?? ''}
           messages={messages}
           create={{
@@ -2119,8 +3639,13 @@ function CreateDefaultVendorAccountDialog({
           }}
           onSelect={(supplierId) => {
             const next = candidates.find((entry) => entry.supplier.id === supplierId);
-            if (next !== undefined) changeVendor(next.vendor);
             setSupplierPickerOpen(false);
+            if (next === undefined) return;
+            if (next.existingRow !== undefined) {
+              onOpenExistingRow(next.existingRow.key);
+              return;
+            }
+            changeVendor(next.vendor);
           }}
           onClose={() => setSupplierPickerOpen(false)}
         />

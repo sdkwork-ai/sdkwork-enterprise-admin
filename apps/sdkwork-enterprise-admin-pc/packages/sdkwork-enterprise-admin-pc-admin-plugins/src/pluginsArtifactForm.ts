@@ -5,7 +5,7 @@ import {
 } from './services/enterpriseAdminPluginsService.ts';
 import { listZipEntryNames, readZipEntryBytes } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
 import type { PluginsMessages } from './i18n/manifest.ts';
-import { formatMessage } from './i18n/format.ts';
+import { formatMessage } from './formatMessage.ts';
 
 /**
  * Local form state for the plugin artifact source picker; it is never

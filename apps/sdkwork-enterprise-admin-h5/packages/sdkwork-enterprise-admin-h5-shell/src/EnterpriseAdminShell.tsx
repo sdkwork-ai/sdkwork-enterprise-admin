@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import {
   ENTERPRISE_ADMIN_H5_ROUTES,
@@ -6,25 +6,41 @@ import {
   resolveH5BrandNameForLanguages,
   type DriveFilesPort,
   type DriveUploadPort,
+  type H5RuntimeConfig,
   type H5SessionService,
 } from '@sdkwork/enterprise-admin-h5-core';
-import { FilesPage } from '@sdkwork/enterprise-admin-h5-drive';
 
-import { ComponentsPage } from './pages/ComponentsPage.js';
 import { ToastViewport } from './ToastViewport.js';
-import { LoginPage } from './pages/LoginPage.js';
-import { OverviewPage } from './pages/OverviewPage.js';
-import type { H5RuntimeConfig } from '@sdkwork/enterprise-admin-h5-core';
+
+export interface EnterpriseAdminH5DrivePorts {
+  readonly filesPort: DriveFilesPort;
+  readonly uploadPort: DriveUploadPort;
+}
 
 export interface EnterpriseAdminShellProps {
   readonly config: H5RuntimeConfig;
-  readonly filesPort: DriveFilesPort;
+  readonly ensureDriveRuntime: () => Promise<EnterpriseAdminH5DrivePorts>;
   readonly sessionService: H5SessionService;
-  readonly uploadPort: DriveUploadPort;
   readonly brandLogoUrl?: string;
 }
 
-export function EnterpriseAdminShell({ config, filesPort, sessionService, uploadPort, brandLogoUrl }: EnterpriseAdminShellProps) {
+// Every H5 route is a lazy boundary. Feature pages and the Drive runtime stay
+// outside the initial shell graph (APP_PERFORMANCE_ARCHITECTURE_SPEC.md §3).
+const OverviewPage = lazy(() => import('./pages/OverviewPage.js').then((module) => ({ default: module.OverviewPage })));
+const ComponentsPage = lazy(() => import('./pages/ComponentsPage.js').then((module) => ({ default: module.ComponentsPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage.js').then((module) => ({ default: module.LoginPage })));
+const FilesPage = lazy(() => import('@sdkwork/enterprise-admin-h5-drive').then((module) => ({ default: module.FilesPage })));
+
+function routeFallbackLabel(): string {
+  return h5Message('enterprise.admin.h5.common.loading');
+}
+
+export function EnterpriseAdminShell({
+  config,
+  ensureDriveRuntime,
+  sessionService,
+  brandLogoUrl,
+}: EnterpriseAdminShellProps) {
   const [signedIn, setSignedIn] = useState(() => sessionService.current() !== null);
   const [routeController] = useState(() => createH5RouteController(window));
   const tab = useSyncExternalStore(
@@ -32,11 +48,37 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
     routeController.getSnapshot,
     routeController.getSnapshot,
   );
+  const [drivePorts, setDrivePorts] = useState<EnterpriseAdminH5DrivePorts | null>(null);
+  const [driveStatus, setDriveStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [driveAttempt, setDriveAttempt] = useState(0);
 
   useEffect(() => {
     routeController.connect();
     return () => routeController.disconnect();
   }, [routeController]);
+
+  useEffect(() => {
+    if (tab !== 'files') return;
+    // Start loading the Drive page chunk in parallel with its SDK runtime.
+    void import('@sdkwork/enterprise-admin-h5-drive');
+    if (drivePorts !== null) return;
+    let active = true;
+    setDriveStatus('loading');
+    void ensureDriveRuntime().then(
+      (ports) => {
+        if (!active) return;
+        setDrivePorts(ports);
+        setDriveStatus('idle');
+      },
+      () => {
+        if (!active) return;
+        setDriveStatus('error');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [driveAttempt, drivePorts, ensureDriveRuntime, tab]);
 
   const pageViewportRef = useRef<HTMLElement | null>(null);
 
@@ -55,12 +97,20 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
 
   if (!signedIn) {
     return (
-      <LoginPage
-        sessionService={sessionService}
-        brandName={brandName}
-        {...(brandLogoUrl === undefined ? {} : { brandLogoUrl })}
-        onSignedIn={() => setSignedIn(true)}
-      />
+      <Suspense
+        fallback={(
+          <main className="login-page">
+            <p className="empty-copy" role="status">{routeFallbackLabel()}</p>
+          </main>
+        )}
+      >
+        <LoginPage
+          sessionService={sessionService}
+          brandName={brandName}
+          {...(brandLogoUrl === undefined ? {} : { brandLogoUrl })}
+          onSignedIn={() => setSignedIn(true)}
+        />
+      </Suspense>
     );
   }
 
@@ -86,9 +136,32 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
         </button>
       </header>
       <main className="page-viewport" ref={pageViewportRef}>
-        {tab === 'overview' ? <OverviewPage config={config} session={sessionService.current()} /> : null}
-        {tab === 'components' ? <ComponentsPage /> : null}
-        {tab === 'files' ? <FilesPage uploadPort={uploadPort} filesPort={filesPort} /> : null}
+        <Suspense
+          fallback={<p className="empty-copy" role="status">{routeFallbackLabel()}</p>}
+        >
+          {tab === 'overview' ? <OverviewPage config={config} session={sessionService.current()} /> : null}
+          {tab === 'components' ? <ComponentsPage /> : null}
+          {tab === 'files' ? (
+            drivePorts !== null
+              ? <FilesPage uploadPort={drivePorts.uploadPort} filesPort={drivePorts.filesPort} />
+              : driveStatus === 'error'
+                ? (
+                    <div className="error-copy" role="alert">
+                      <p>{h5Message('enterprise.admin.h5.files.loadFailed')}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDriveStatus('idle');
+                          setDriveAttempt((current) => current + 1);
+                        }}
+                      >
+                        {h5Message('enterprise.admin.h5.files.retry')}
+                      </button>
+                    </div>
+                  )
+                : <p className="empty-copy" role="status">{routeFallbackLabel()}</p>
+          ) : null}
+        </Suspense>
       </main>
       <nav className="bottom-tabs" aria-label="Primary">
         {ENTERPRISE_ADMIN_H5_ROUTES.map((route) => (

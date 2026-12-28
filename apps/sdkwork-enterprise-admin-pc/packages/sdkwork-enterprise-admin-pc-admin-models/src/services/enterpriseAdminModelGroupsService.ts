@@ -8,17 +8,23 @@ import type {
   LlmProtocolConfig,
   OfficialPricingRate,
   RedeemUpstreamSupplierRechargeCouponRequest,
+  ReactivateUpstreamAccountCredentialRequest,
+  ReplaceUpstreamAccountResourcesRequest,
   SdkworkBackendClient,
   UpdateUpstreamAccountRequest,
   UpdateUpstreamAccountGroupRequest,
   UpdateUpstreamSupplierRequest,
+  UpstreamAccountCredential,
   UpstreamAccountGroupModelListEntry,
   UpstreamAccountGroupResourcePrice,
   UpstreamAccountGroupResourcePriceInput,
+  UpstreamAccountVerification,
   UpstreamRechargeCouponRedemption,
   UpstreamRechargeOrder,
   UpstreamRechargeSubscriptionOrder,
   UpstreamRechargeSubscriptionPlans,
+  UpstreamResourceEntitlement,
+  UpstreamResourceEntitlementInput,
   UpstreamSupplierRechargeOverview,
 } from '@sdkwork/cloudrouter-backend-sdk';
 import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
@@ -137,6 +143,29 @@ export interface EnterpriseAdminUpstreamAccountGroup {
   readonly version: string;
 }
 
+export type EnterpriseAdminAccountCredential = UpstreamAccountCredential;
+export type EnterpriseAdminAccountCredentialCommand = CreateUpstreamAccountCredentialRequest;
+export type EnterpriseAdminAccountCredentialReactivateCommand = ReactivateUpstreamAccountCredentialRequest;
+export type EnterpriseAdminAccountVerification = UpstreamAccountVerification;
+export type EnterpriseAdminAccountResource = UpstreamResourceEntitlement;
+export type EnterpriseAdminAccountResourceInput = UpstreamResourceEntitlementInput;
+export interface EnterpriseAdminResourceCatalogItem {
+  readonly resourceCode: string;
+  readonly displayName: string;
+  readonly resourceType: string;
+  readonly vendorCode: string | null;
+}
+export interface EnterpriseAdminResourceGroupCatalogItem {
+  readonly groupCode: string;
+  readonly groupName: string;
+  readonly groupType: string;
+  readonly vendorCodes: readonly string[];
+}
+export interface EnterpriseAdminResourceCatalog {
+  readonly resources: readonly EnterpriseAdminResourceCatalogItem[];
+  readonly resourceGroups: readonly EnterpriseAdminResourceGroupCatalogItem[];
+}
+
 export interface EnterpriseAdminUpstreamAccount {
   readonly id: string;
   readonly accountCode: string;
@@ -158,6 +187,39 @@ export interface EnterpriseAdminUpstreamAccount {
   readonly version: string;
   /** Current group memberships; the account and groups form a many-to-many set. */
   readonly groupIds: readonly string[];
+  /**
+   * Embedded membership configuration returned with the account list/detail
+   * read model. Callers consume this field directly; no per-group member
+   * fallback is allowed.
+   */
+  readonly memberships: readonly EnterpriseAdminAccountMembership[];
+}
+
+/** One account-group membership as embedded on the account read model. */
+export interface EnterpriseAdminAccountMembership {
+  readonly id: string;
+  readonly accountGroupId: string;
+  readonly enabled: boolean;
+  readonly priority: number;
+  readonly routingWeight: number;
+  readonly status: number;
+  readonly supportedModels: readonly EnterpriseAdminSupplierModelEntry[];
+}
+
+/** Projects a group-member list row into the embedded membership shape. */
+export function accountMembershipFromGroupMember(
+  accountGroupId: string,
+  member: EnterpriseAdminAccountGroupMember,
+): EnterpriseAdminAccountMembership {
+  return {
+    id: member.id,
+    accountGroupId,
+    enabled: member.enabled,
+    priority: member.priority,
+    routingWeight: member.routingWeight,
+    status: member.status,
+    supportedModels: member.supportedModels,
+  };
 }
 
 export interface EnterpriseAdminAccountGroupMember {
@@ -267,6 +329,10 @@ export interface EnterpriseAdminSupplierCommand {
    * (an explicit empty list clears the declaration).
    */
   readonly supportedVendorCodes?: readonly string[];
+  /** Per-vendor model allow-list loaded from the upstream `/v1/models` catalog. */
+  readonly modelWhitelist?: readonly EnterpriseAdminSupplierModelEntry[];
+  /** Per-vendor model deny-list. */
+  readonly modelBlacklist?: readonly EnterpriseAdminSupplierModelEntry[];
   readonly description?: string | null;
   readonly regionCode?: string | null;
   readonly websiteUrl?: string | null;
@@ -373,9 +439,10 @@ export interface EnterpriseAdminModelDiscoveryCommand {
 export interface EnterpriseAdminModelGroupsApis {
   readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'initialize' | 'update' | 'delete'>;
   readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview' | 'initializeOfficial'>;
-  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'initializeDefaults' | 'update' | 'delete' | 'discoverModels'>;
+  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'initializeDefaults' | 'update' | 'delete' | 'discoverModels' | 'verify'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
-  readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'create'>;
+  readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'list' | 'create' | 'delete' | 'reactivate'>;
+  readonly accountResources: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['resources'], 'list' | 'update'>;
   readonly supplierAuthMethods: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['authMethods'], 'list'>;
   readonly prices: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['prices'], 'list' | 'update'>;
   readonly groupTags: Pick<SdkworkBackendClient['ai']['upstreamAccountGroupTags'], 'list'>;
@@ -407,13 +474,21 @@ export interface EnterpriseAdminModelGroupsService {
   createAccount(command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
   /**
    * Dispatch the backend-owned one-click default configuration bootstrap: it
-   * seeds the bundled official and BirdCoder/SDKWork relay suppliers, creates
+   * seeds the bundled official and tenant relay suppliers, creates
    * the official and relay 1.0x modality groups, and creates the missing
    * default accounts bound to those groups.
    */
   initializeDefaultAccounts(locale: string): Promise<EnterpriseAdminDefaultAccountInitialization>;
   updateAccount(id: string, version: string, command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
   deleteAccount(id: string, version: string): Promise<void>;
+  verifyAccount(accountId: string, signal?: AbortSignal): Promise<EnterpriseAdminAccountVerification>;
+  listAccountCredentials(accountId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountCredential[]>;
+  createAccountCredential(accountId: string, command: EnterpriseAdminAccountCredentialCommand): Promise<EnterpriseAdminAccountCredential>;
+  deleteAccountCredential(accountId: string, credentialId: string): Promise<void>;
+  reactivateAccountCredential(accountId: string, credentialId: string, command: EnterpriseAdminAccountCredentialReactivateCommand): Promise<EnterpriseAdminAccountCredential>;
+  listAccountResources(accountId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountResource[]>;
+  replaceAccountResources(accountId: string, version: string, items: readonly EnterpriseAdminAccountResourceInput[]): Promise<readonly EnterpriseAdminAccountResource[]>;
+  getResourceCatalog(signal?: AbortSignal): Promise<EnterpriseAdminResourceCatalog>;
   listSupplierAuthMethods(supplierId: string): Promise<readonly EnterpriseAdminSupplierAuthMethod[]>;
   /** Probe the upstream provider's `GET /v1/models` using the form draft or stored account credential. */
   discoverModels(command: EnterpriseAdminModelDiscoveryCommand): Promise<EnterpriseAdminModelDiscoveryResult>;
@@ -801,10 +876,120 @@ export function parseEnterpriseAdminOfficialGroupInitialization(value: unknown):
   };
 }
 
+function parseAccountMemberships(value: unknown): readonly EnterpriseAdminAccountMembership[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has invalid account memberships.');
+  }
+  return value.map((entry) => {
+    if (!isObject(entry)) {
+      throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an invalid account membership entry.');
+    }
+    return {
+      id: requiredText(entry.id, 'accountMembership.id'),
+      accountGroupId: requiredText(entry.accountGroupId, 'accountMembership.accountGroupId'),
+      enabled: entry.enabled === true,
+      priority: optionalInteger(entry.priority) ?? 0,
+      routingWeight: optionalInteger(entry.routingWeight) ?? 0,
+      status: optionalInteger(entry.status) ?? 0,
+      supportedModels: parseModelEntries(entry.supportedModels),
+    };
+  });
+}
+
+function parseAccountCredential(value: unknown): EnterpriseAdminAccountCredential {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an invalid account credential entry.');
+  }
+  return {
+    id: requiredText(value.id, 'credential.id'),
+    credentialName: requiredText(value.credentialName, 'credential.credentialName'),
+    authMethodCode: optionalText(value.authMethodCode),
+    credentialVersion: optionalText(value.credentialVersion),
+    maskedLabel: nullableText(value.maskedLabel),
+    priority: optionalInteger(value.priority) ?? 0,
+    isActive: value.isActive === true,
+    status: optionalInteger(value.status) ?? 0,
+    expiresAt: nullableText(value.expiresAt),
+    lastRotatedAt: nullableText(value.lastRotatedAt),
+    lastVerifiedAt: nullableText(value.lastVerifiedAt),
+    lastUsedAt: nullableText(value.lastUsedAt),
+  };
+}
+
+function parseAccountVerification(value: unknown): EnterpriseAdminAccountVerification {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an invalid account verification entry.');
+  }
+  return {
+    id: requiredText(value.id, 'verification.id'),
+    accountId: requiredText(value.accountId, 'verification.accountId'),
+    supplierCode: requiredText(value.supplierCode, 'verification.supplierCode'),
+    endpointId: optionalText(value.endpointId),
+    credentialId: optionalText(value.credentialId),
+    success: value.success === true,
+    statusCode: optionalInteger(value.statusCode),
+    latencyMs: optionalText(value.latencyMs),
+    message: optionalText(value.message),
+    verifiedAt: requiredText(value.verifiedAt, 'verification.verifiedAt'),
+  };
+}
+
+function parseAccountResources(value: unknown): readonly EnterpriseAdminAccountResource[] {
+  if (!Array.isArray(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains invalid account resources.');
+  }
+  return value.map((entry) => {
+    if (!isObject(entry)) {
+      throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an invalid account resource entry.');
+    }
+    return {
+      id: requiredText(entry.id, 'accountResource.id'),
+      resourceCode: optionalText(entry.resourceCode),
+      resourceGroupCode: optionalText(entry.resourceGroupCode),
+      grantType: entry.grantType === 'deny' ? 'deny' : 'allow',
+      priority: optionalInteger(entry.priority) ?? 0,
+      status: optionalInteger(entry.status) ?? 0,
+    };
+  });
+}
+
+function parseResourceCatalog(response: unknown): EnterpriseAdminResourceCatalog {
+  if (!isObject(response) || !Array.isArray(response.resources) || !Array.isArray(response.resourceGroups)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream resource catalog response is invalid.');
+  }
+  return {
+    resources: response.resources.map((entry) => {
+      if (!isObject(entry)) {
+        throw new EnterpriseAdminModelGroupsValidationError('The upstream resource catalog contains an invalid resource entry.');
+      }
+      return {
+        resourceCode: requiredText(entry.resourceCode, 'resource.resourceCode'),
+        displayName: optionalText(entry.displayName) || requiredText(entry.resourceCode, 'resource.resourceCode'),
+        resourceType: optionalText(entry.resourceType),
+        vendorCode: nullableText(entry.vendorCode),
+      };
+    }),
+    resourceGroups: response.resourceGroups.map((entry) => {
+      if (!isObject(entry)) {
+        throw new EnterpriseAdminModelGroupsValidationError('The upstream resource catalog contains an invalid resource group entry.');
+      }
+      return {
+        groupCode: requiredText(entry.groupCode, 'resourceGroup.groupCode'),
+        groupName: optionalText(entry.groupName) || requiredText(entry.groupCode, 'resourceGroup.groupCode'),
+        groupType: optionalText(entry.groupType),
+        vendorCodes: textList(entry.vendorCodes),
+      };
+    }),
+  };
+}
+
 export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseAdminUpstreamAccount {
   if (!isObject(value)) {
     throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid account entry.');
   }
+  const memberships = parseAccountMemberships(value.memberships);
+  const declaredGroupIds = textList(value.groupIds);
   return {
     id: requiredText(value.id, 'id'),
     accountCode: requiredText(value.accountCode, 'accountCode'),
@@ -824,7 +1009,10 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
     status: upstreamStatus(value.status),
     healthStatus: optionalInteger(value.healthStatus) ?? 0,
     version: requiredText(value.version, 'version'),
-    groupIds: textList(value.groupIds),
+    groupIds: declaredGroupIds.length > 0
+      ? declaredGroupIds
+      : memberships.map((membership) => membership.accountGroupId),
+    memberships,
   };
 }
 
@@ -1001,6 +1189,10 @@ function supplierBody(command: EnterpriseAdminSupplierCommand, partial: boolean)
   if (!partial && command.supplierType === 'official' && (defaultVendorCode === undefined || defaultVendorCode === null)) {
     throw new EnterpriseAdminModelGroupsValidationError('Select an official vendor for an official supplier.');
   }
+  const modelWhitelist = modelEntriesBody(command.modelWhitelist);
+  if (modelWhitelist !== undefined) body.modelWhitelist = modelWhitelist;
+  const modelBlacklist = modelEntriesBody(command.modelBlacklist);
+  if (modelBlacklist !== undefined) body.modelBlacklist = modelBlacklist;
   const supportedVendorCodes = supportedVendorCodesBody(command.supportedVendorCodes);
   if (command.supplierType === 'official' && defaultVendorCode !== undefined && defaultVendorCode !== null) {
     // An official supplier serves exactly its own vendor; derive the
@@ -1388,6 +1580,111 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
         const accountId = requiredCommandText(id, 'account id');
         const ifMatch = requiredCommandText(version, 'account version');
         await apis.accounts.delete(accountId, { ifMatch });
+      });
+    },
+
+    async verifyAccount(accountId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const response: unknown = await apis.accounts.verify(id, {}, signal === undefined ? undefined : { signal });
+        return parseAccountVerification(response);
+      });
+    },
+
+    async listAccountCredentials(accountId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const response: unknown = await apis.accountCredentials.list(
+          id,
+          { page: 1, pageSize: 200 },
+          signal === undefined ? undefined : { signal },
+        );
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream account credential list response is invalid.');
+        }
+        return response.items.map(parseAccountCredential);
+      });
+    },
+
+    async createAccountCredential(accountId, command) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const credentialName = requiredCommandText(command.credentialName, 'credential name');
+        const secret = requiredCommandText(command.secret, 'credential secret');
+        const priority = nonNegativeCommandInteger(command.priority ?? undefined, 'credential priority') ?? 100;
+        const expiresAt = command.expiresAt?.trim();
+        const body: CreateUpstreamAccountCredentialRequest = {
+          credentialName,
+          secret,
+          priority,
+          ...(expiresAt !== undefined && expiresAt.length > 0 ? { expiresAt } : {}),
+        };
+        const response = await apis.accountCredentials.create(id, body, {
+          idempotencyKey: createIdempotencyKey('create-upstream-account-credential'),
+        });
+        return parseAccountCredential(response);
+      });
+    },
+
+    async deleteAccountCredential(accountId, credentialId) {
+      await requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const credential = requiredCommandText(credentialId, 'credential id');
+        await apis.accountCredentials.delete(id, credential);
+      });
+    },
+
+    async reactivateAccountCredential(accountId, credentialId, command) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const credential = requiredCommandText(credentialId, 'credential id');
+        const credentialName = requiredCommandText(command.credentialName, 'credential name');
+        const priority = nonNegativeCommandInteger(command.priority ?? undefined, 'credential priority') ?? 100;
+        const response = await apis.accountCredentials.reactivate(id, credential, {
+          credentialName,
+          priority,
+        }, {
+          idempotencyKey: createIdempotencyKey('reactivate-upstream-account-credential'),
+        });
+        return parseAccountCredential(response);
+      });
+    },
+
+    async listAccountResources(accountId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const response: unknown = await apis.accountResources.list(
+          id,
+          signal === undefined ? undefined : { signal },
+        );
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream account resource list response is invalid.');
+        }
+        return parseAccountResources(response.items);
+      });
+    },
+
+    async replaceAccountResources(accountId, version, items) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(accountId, 'account id');
+        const ifMatch = requiredCommandText(version, 'account version');
+        const body: ReplaceUpstreamAccountResourcesRequest = {
+          items: items.map((item) => ({ ...item })),
+        };
+        const response: unknown = await apis.accountResources.update(id, body, { ifMatch });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream account resource update response is invalid.');
+        }
+        return parseAccountResources(response.items);
+      });
+    },
+
+    async getResourceCatalog(signal) {
+      return requestGroups(async () => {
+        const response: unknown = await apis.resourceCatalog.retrieve(
+          signal === undefined ? undefined : { signal },
+        );
+        return parseResourceCatalog(response);
       });
     },
 

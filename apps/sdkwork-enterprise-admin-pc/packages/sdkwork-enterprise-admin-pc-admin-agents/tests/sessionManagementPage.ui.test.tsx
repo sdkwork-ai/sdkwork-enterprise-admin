@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
+import type { OrganizationMember, OrganizationMemberQuery, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminAgentsServiceError } from '../src/services/enterpriseAdminAgentsService.ts';
 import type {
   EnterpriseAdminSessionItem,
@@ -346,6 +346,41 @@ describe('session management page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload members' }));
     const popover = screen.getByRole('dialog', { name: 'Organization members' });
     expect(await within(popover).findByText('Alice Chen')).toBeTruthy();
+  });
+
+  it('batches session owner names and searches the member picker on the server without walking roster pages', async () => {
+    const listMembers = vi.fn(async (query: OrganizationMemberQuery) => {
+      if (query.userIds !== undefined) {
+        return { items: [memberAlice], total: 1, page: 1, pageSize: query.pageSize };
+      }
+      const items = query.keyword === 'bob' ? [memberBob] : [memberAlice, memberBob];
+      return { items, total: items.length, page: 1, pageSize: query.pageSize };
+    });
+    const { service } = createService();
+    render(<SessionManagementPage locale="en-US" service={service} organizationPort={createOrganizationPort({ listMembers })} />);
+
+    expect((await screen.findAllByText('Quarterly planning')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(listMembers).toHaveBeenCalledWith(expect.objectContaining({
+      userIds: ['user-1', 'user-2'],
+      page: 1,
+      pageSize: 2,
+    })));
+    expect(listMembers.mock.calls.every(([query]) => query.page === 1)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Organization members' }));
+    const popover = screen.getByRole('dialog', { name: 'Organization members' });
+    expect(await within(popover).findByText('Alice Chen')).toBeTruthy();
+    fireEvent.change(within(popover).getByPlaceholderText('Search name, username, or email'), {
+      target: { value: 'bob' },
+    });
+    await waitFor(() => expect(listMembers).toHaveBeenCalledWith(expect.objectContaining({
+      keyword: 'bob',
+      page: 1,
+      pageSize: 100,
+    })));
+    expect(await within(popover).findByText('Bob Li')).toBeTruthy();
+    expect(within(popover).queryByText('Alice Chen')).toBeNull();
+    expect(listMembers.mock.calls.every(([query]) => query.page === 1 && query.pageSize <= 100)).toBe(true);
   });
 
   it('supports zh-CN copy without leaking Han text outside the locale catalog', async () => {

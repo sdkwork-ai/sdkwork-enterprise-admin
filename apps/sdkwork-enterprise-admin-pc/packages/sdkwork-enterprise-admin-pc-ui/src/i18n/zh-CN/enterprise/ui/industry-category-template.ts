@@ -1,0 +1,27 @@
+import type { IndustryCategoryTemplateChromeLabels } from '../../../../labels/industryCategoryTemplateLabels.ts';
+
+export const industryCategoryTemplateChromeZhCn: IndustryCategoryTemplateChromeLabels = {
+  allIndustries: '全部行业',
+  searchPlaceholder: '搜索模板名称或行业',
+  clearSearch: '清除搜索',
+  loading: '正在加载分类模板…',
+  loadFailed: '分类模板加载失败。',
+  retry: '重试',
+  noTemplates: '暂无可用分类模板。',
+  noMatches: '没有匹配的模板',
+  noMatchesHint: '请调整行业筛选或搜索关键词。',
+  structurePreview: '结构预览',
+  quickStart: '快速落地',
+  recommended: '推荐',
+  countsSummary: '{count} 个分类 · {depth} 层',
+  templateVersion: '模板版本 {version}',
+  catalogVersion: '模板库版本 {version}',
+  updatedAt: '更新于 {date}',
+  existingHint: '已存在的同名分类会自动复用，不会覆盖原有名称与配置。',
+  apply: '应用模板',
+  applying: '正在应用…',
+  cancel: '取消',
+  close: '关闭',
+  applyFailed: '模板应用失败。',
+  selectTemplate: '请选择一个模板预览分类结构。',
+};

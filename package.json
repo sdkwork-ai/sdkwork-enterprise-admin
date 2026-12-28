@@ -68,8 +68,10 @@
     "deploy:validate:standalone": "node ../sdkwork-specs/tools/deployctl.mjs validate --root . --profile standalone.production",
     "deploy:validate:cloud": "node ../sdkwork-specs/tools/deployctl.mjs validate --root . --profile cloud.production",
     "test": "node scripts/sdkwork-command.mjs test",
-    "check": "node scripts/sdkwork-command.mjs check",
-    "verify": "node scripts/sdkwork-command.mjs verify",
+    "check": "pnpm check:i18n && node scripts/sdkwork-command.mjs check",
+    "verify": "pnpm check:i18n && node scripts/sdkwork-command.mjs verify",
+    "check:i18n": "node ../sdkwork-specs/tools/check-i18n-standard.mjs --root .",
+    "check:performance": "node ../sdkwork-specs/tools/check-app-performance-standard.mjs --root .",
     "clean": "node scripts/sdkwork-command.mjs clean",
     "typecheck": "node scripts/sdkwork-command.mjs typecheck",
     "format:dart": "node scripts/format-dart.mjs",
@@ -83,8 +85,8 @@
     "check:topology-profiles": "node ../sdkwork-specs/tools/check-topology-deployment-profiles.mjs --root .",
     "check:flutter-tls": "node scripts/check-flutter-tls.mjs",
     "workflow:materialize-topology-env": "node ../sdkwork-specs/tools/materialize-topology-env.mjs --root .",
-    "oem:refresh-access-token": "node ../sdkwork-specs/tools/oem-access-token-refresh.mjs --root .",
-    "oem:context": "node ../sdkwork-specs/tools/oem-build-context.mjs --root .",
+    "workflow:oem:refresh-access-token": "node ../sdkwork-specs/tools/oem-access-token-refresh.mjs --root .",
+    "workflow:oem:context": "node ../sdkwork-specs/tools/oem-build-context.mjs --root .",
     "workflow:materialize-client-env": "node scripts/materialize-client-env.mjs",
     "api:assembly:materialize": "node ../sdkwork-specs/tools/materialize-api-assembly.mjs --root .",
     "api:assembly:validate": "node ../sdkwork-specs/tools/validate-api-assembly.mjs --root .",
@@ -93,5 +95,8 @@
     "check:pnpm-script-standard": "node ../sdkwork-specs/tools/check-pnpm-script-standard.mjs --root .",
     "check:manifest": "node ../sdkwork-specs/tools/check-app-manifest-standard.mjs --root ."
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "yaml": "2.9.0"
+  }
 }

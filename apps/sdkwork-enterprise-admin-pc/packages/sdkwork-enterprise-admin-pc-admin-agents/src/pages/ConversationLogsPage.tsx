@@ -55,6 +55,7 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [status, setStatus] = useState<EnterpriseAdminSessionStatus | null>(null);
   const [page, setPage] = useState(1);
+  const [pageCursors, setPageCursors] = useState<readonly (string | undefined)[]>([undefined]);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<EnterpriseAdminSessionPage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -62,14 +63,19 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<EnterpriseAdminSessionSummary | null>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+  const resetPaging = useCallback((): void => {
+    setPage(1);
+    setPageCursors([undefined]);
+  }, []);
+  const currentCursor = pageCursors[page - 1];
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedKeyword(keyword.trim());
-      setPage(1);
+      resetPaging();
     }, KEYWORD_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [keyword]);
+  }, [keyword, resetPaging]);
 
   useEffect(() => {
     if (agentId.length === 0) {
@@ -84,16 +90,14 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
     setError(null);
     void service.listSessions({
       agentId,
-      page,
       pageSize,
+      ...(currentCursor === undefined ? {} : { cursor: currentCursor }),
       ...(debouncedKeyword.length === 0 ? {} : { keyword: debouncedKeyword }),
       ...(status === null ? {} : { status }),
       signal: controller.signal,
     }).then((next) => {
       if (!current || controller.signal.aborted) return;
       setResult(next);
-      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
-      if (next.page > lastPage) setPage(lastPage);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setError({ reason });
     }).finally(() => {
@@ -103,12 +107,12 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
       current = false;
       controller.abort();
     };
-  }, [agentId, debouncedKeyword, page, pageSize, revision, service, status]);
+  }, [agentId, currentCursor, debouncedKeyword, pageSize, revision, service, status]);
 
   const submitAgentScope = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const next = agentInput.trim();
-    setPage(1);
+    resetPaging();
     if (next === agentId) {
       setRevision((value) => value + 1);
     } else {
@@ -121,22 +125,30 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
     setAgentId('');
     setKeyword('');
     setStatus(null);
-    setPage(1);
+    resetPaging();
     setResult(null);
     setError(null);
   };
 
   const selectStatus = (value: string): void => {
     setStatus(value === '' ? null : ENTERPRISE_ADMIN_SESSION_STATUSES.find((entry) => entry === value) ?? null);
-    setPage(1);
+    resetPaging();
   };
+
+  const goNextPage = (): void => {
+    const nextCursor = result?.nextCursor;
+    if (nextCursor === null || nextCursor === undefined) return;
+    setPageCursors((previous) => [...previous.slice(0, page), nextCursor]);
+    setPage((value) => value + 1);
+  };
+  const goPreviousPage = (): void => setPage((value) => Math.max(1, value - 1));
 
   const rows = result?.items ?? [];
   const hasAgentScope = agentId.length > 0;
   const filtered = debouncedKeyword.length > 0 || status !== null;
   const showLoading = hasAgentScope && (loading || (result === null && error === null));
   const errorMessage = error === null ? '' : failureMessage(error.reason, messages);
-  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
+  const hasNextPage = result?.hasMore === true && result.nextCursor !== null;
 
   return (
     <div className="ea-page-stack ea-conversation-logs-page ea-fill-page">
@@ -211,12 +223,12 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
                   <td className="ea-action-cell"><button type="button" onClick={() => setSelected(session)}>{messages.open}</button></td>
                 </tr>
               )) : (
-                <tr><td colSpan={7}><TableState title={filtered ? messages.noResultsTitle : messages.emptyTitle} description={filtered ? messages.noResultsHint : messages.emptyHint} action={filtered ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatus(null); setPage(1); }}>{messages.resetFilters}</button> : undefined} /></td></tr>
+                <tr><td colSpan={7}><TableState title={filtered ? messages.noResultsTitle : messages.emptyTitle} description={filtered ? messages.noResultsHint : messages.emptyHint} action={filtered ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatus(null); resetPaging(); }}>{messages.resetFilters}</button> : undefined} /></td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <ListPagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalPages={totalPages} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+        <ListPagination page={page} pageSize={pageSize} hasNext={hasNextPage} loading={loading} messages={messages} locale={locale} onPrevious={goPreviousPage} onNext={goNextPage} onPageSize={(size) => { setPageSize(size); resetPaging(); }} />
       </section>
       {selected === null ? null : (
         <SessionDetailDrawer service={service} locale={locale} messages={messages} session={selected} onClose={() => setSelected(null)} />
@@ -392,60 +404,46 @@ function TableState({ title, description, loading = false, alert = false, action
   return <div className="ea-table-state" role={alert ? 'alert' : undefined}>{loading ? <span className="ea-spinner" /> : null}<strong>{title}</strong>{description === undefined ? null : <p>{description}</p>}{action}</div>;
 }
 
-function ListPagination({ page, pageSize, total, totalPages, loading, messages, locale, onPage, onPageSize }: {
+function ListPagination({ page, pageSize, hasNext, loading, messages, locale, onPrevious, onNext, onPageSize }: {
   readonly page: number;
   readonly pageSize: number;
-  readonly total: number;
-  readonly totalPages: number;
+  readonly hasNext: boolean;
   readonly loading: boolean;
   readonly messages: ConversationLogsMessages;
   readonly locale: AgentsLocale;
-  readonly onPage: (page: number) => void;
+  readonly onPrevious: () => void;
+  readonly onNext: () => void;
   readonly onPageSize: (size: number) => void;
 }) {
-  const pages = [...new Set([1, page - 1, page, page + 1, totalPages])]
-    .filter((value) => value >= 1 && value <= totalPages)
-    .sort((left, right) => left - right);
-  const [jump, setJump] = useState('');
   return (
     <div className="ea-pagination">
-      <span>{formatMessage(messages.records, { total: formatNumber(total, locale) })}</span>
+      <span>{formatMessage(messages.pageIndicator, { page: formatNumber(page, locale) })}</span>
       <div className="ea-pagination-controls">
         <label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size, locale)} {messages.perPage}</option>)}</select></label>
-        <button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>‹</button>
-        <div className="ea-pagination-pages">
-          {pages.map((value, index) => (
-            <span key={value} className="ea-pagination-page-wrap">
-              {index > 0 && value - (pages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}
-              <button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(value)}>{formatNumber(value, locale)}</button>
-            </span>
-          ))}
-        </div>
-        <button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
-        <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) onPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} disabled={loading} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
+        <button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={onPrevious}>‹</button>
+        <button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || !hasNext} onClick={onNext}>›</button>
       </div>
     </div>
   );
 }
 
-function RecordPagination({ page, pageSize, total, loading, messages, locale, previousLabel, nextLabel, onPage }: {
+function RecordPagination({ page, hasNext, loading, messages, locale, previousLabel, nextLabel, onPrevious, onNext }: {
   readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
+  readonly hasNext: boolean;
   readonly loading: boolean;
   readonly messages: ConversationLogsMessages;
   readonly locale: AgentsLocale;
   readonly previousLabel: string;
   readonly nextLabel: string;
-  readonly onPage: (page: number) => void;
+  readonly onPrevious: () => void;
+  readonly onNext: () => void;
 }) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <div className="ea-pagination is-compact">
-      <span>{formatMessage(messages.pageSummary, { page: formatNumber(page, locale), pages: formatNumber(totalPages, locale) })}</span>
+      <span>{formatMessage(messages.pageIndicator, { page: formatNumber(page, locale) })}</span>
       <div className="ea-pagination-controls">
-        <button className="ea-button" type="button" aria-label={previousLabel} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>‹</button>
-        <button className="ea-button" type="button" aria-label={nextLabel} disabled={loading || page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
+        <button className="ea-button" type="button" aria-label={previousLabel} disabled={loading || page <= 1} onClick={onPrevious}>‹</button>
+        <button className="ea-button" type="button" aria-label={nextLabel} disabled={loading || !hasNext} onClick={onNext}>›</button>
       </div>
     </div>
   );
@@ -471,16 +469,20 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
   const [detailRevision, setDetailRevision] = useState(0);
 
   const [itemsPage, setItemsPage] = useState(1);
+  const [itemsCursors, setItemsCursors] = useState<readonly (string | undefined)[]>([undefined]);
   const [itemsResult, setItemsResult] = useState<EnterpriseAdminSessionItemPage | null>(null);
   const [itemsLoading, setItemsLoading] = useState(true);
   const [itemsError, setItemsError] = useState<LogsMessageIssue | null>(null);
   const [itemsRevision, setItemsRevision] = useState(0);
+  const itemsCursor = itemsCursors[itemsPage - 1];
 
   const [turnsPage, setTurnsPage] = useState(1);
+  const [turnsCursors, setTurnsCursors] = useState<readonly (string | undefined)[]>([undefined]);
   const [turnsResult, setTurnsResult] = useState<EnterpriseAdminTurnPage | null>(null);
   const [turnsLoading, setTurnsLoading] = useState(true);
   const [turnsError, setTurnsError] = useState<LogsMessageIssue | null>(null);
   const [turnsRevision, setTurnsRevision] = useState(0);
+  const turnsCursor = turnsCursors[turnsPage - 1];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -505,11 +507,13 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
     let current = true;
     setItemsLoading(true);
     setItemsError(null);
-    void service.listSessionItems(agentId, sessionId, { page: itemsPage, pageSize: RECORD_PAGE_SIZE, signal: controller.signal }).then((next) => {
+    void service.listSessionItems(agentId, sessionId, {
+      pageSize: RECORD_PAGE_SIZE,
+      ...(itemsCursor === undefined ? {} : { cursor: itemsCursor }),
+      signal: controller.signal,
+    }).then((next) => {
       if (!current || controller.signal.aborted) return;
       setItemsResult(next);
-      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
-      if (next.page > lastPage) setItemsPage(lastPage);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setItemsError({ reason });
     }).finally(() => {
@@ -519,18 +523,20 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
       current = false;
       controller.abort();
     };
-  }, [agentId, itemsPage, itemsRevision, service, sessionId]);
+  }, [agentId, itemsCursor, itemsRevision, service, sessionId]);
 
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
     setTurnsLoading(true);
     setTurnsError(null);
-    void service.listTurns(agentId, sessionId, { page: turnsPage, pageSize: RECORD_PAGE_SIZE, signal: controller.signal }).then((next) => {
+    void service.listTurns(agentId, sessionId, {
+      pageSize: RECORD_PAGE_SIZE,
+      ...(turnsCursor === undefined ? {} : { cursor: turnsCursor }),
+      signal: controller.signal,
+    }).then((next) => {
       if (!current || controller.signal.aborted) return;
       setTurnsResult(next);
-      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
-      if (next.page > lastPage) setTurnsPage(lastPage);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setTurnsError({ reason });
     }).finally(() => {
@@ -540,7 +546,20 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
       current = false;
       controller.abort();
     };
-  }, [agentId, service, sessionId, turnsPage, turnsRevision]);
+  }, [agentId, service, sessionId, turnsCursor, turnsRevision]);
+
+  const goNextItemsPage = (): void => {
+    const nextCursor = itemsResult?.nextCursor;
+    if (nextCursor === null || nextCursor === undefined) return;
+    setItemsCursors((previous) => [...previous.slice(0, itemsPage), nextCursor]);
+    setItemsPage((value) => value + 1);
+  };
+  const goNextTurnsPage = (): void => {
+    const nextCursor = turnsResult?.nextCursor;
+    if (nextCursor === null || nextCursor === undefined) return;
+    setTurnsCursors((previous) => [...previous.slice(0, turnsPage), nextCursor]);
+    setTurnsPage((value) => value + 1);
+  };
 
   const metadata: readonly { readonly label: string; readonly value: string }[] = [
     { label: messages.sessionIdLabel, value: detail.sessionId },
@@ -599,7 +618,7 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
                 {items.map((item) => <SessionItemRow key={item.itemId} item={item} locale={locale} messages={messages} />)}
               </ul>
             )}
-            <RecordPagination page={itemsResult?.page ?? itemsPage} pageSize={itemsResult?.pageSize ?? RECORD_PAGE_SIZE} total={itemsResult?.total ?? 0} loading={itemsLoading} messages={messages} locale={locale} previousLabel={messages.itemsPreviousPage} nextLabel={messages.itemsNextPage} onPage={setItemsPage} />
+            <RecordPagination page={itemsPage} hasNext={itemsResult?.hasMore === true && itemsResult.nextCursor !== null} loading={itemsLoading} messages={messages} locale={locale} previousLabel={messages.itemsPreviousPage} nextLabel={messages.itemsNextPage} onPrevious={() => setItemsPage((value) => Math.max(1, value - 1))} onNext={goNextItemsPage} />
           </section>
           <section className="ea-conversation-logs-section" aria-label={messages.turnsTitle}>
             <header><h3>{messages.turnsTitle}</h3><p>{messages.turnsDescription}</p></header>
@@ -614,7 +633,7 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
                 {turns.map((turn) => <TurnRow key={turn.turnId} turn={turn} locale={locale} messages={messages} />)}
               </ul>
             )}
-            <RecordPagination page={turnsResult?.page ?? turnsPage} pageSize={turnsResult?.pageSize ?? RECORD_PAGE_SIZE} total={turnsResult?.total ?? 0} loading={turnsLoading} messages={messages} locale={locale} previousLabel={messages.turnsPreviousPage} nextLabel={messages.turnsNextPage} onPage={setTurnsPage} />
+            <RecordPagination page={turnsPage} hasNext={turnsResult?.hasMore === true && turnsResult.nextCursor !== null} loading={turnsLoading} messages={messages} locale={locale} previousLabel={messages.turnsPreviousPage} nextLabel={messages.turnsNextPage} onPrevious={() => setTurnsPage((value) => Math.max(1, value - 1))} onNext={goNextTurnsPage} />
           </section>
         </div>
       </aside>

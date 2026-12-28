@@ -1,6 +1,7 @@
 export * from './navigation.js';
 export * from './account.js';
 export * from './appearance.js';
+export { readSystemDarkMode, subscribeSystemDarkMode } from './theme.js';
 export * from './brand.js';
 export * from './EnterpriseAdminApp.js';
 export * from './EnterpriseAdminShell.js';

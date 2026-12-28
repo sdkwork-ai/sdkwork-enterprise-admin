@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { SkillsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import { formatByteSize } from '../skillsArtifactForm.ts';
 
 export interface SkillArchiveUploadFieldProps {

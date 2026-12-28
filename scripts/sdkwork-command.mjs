@@ -805,6 +805,9 @@ function build(flags) {
       if (envStatus !== 0) return envStatus;
       return runFlutter([
         'build', platform,
+        '--release',
+        '--tree-shake-icons',
+        '--split-debug-info=build/symbols',
         '--dart-define-from-file', `env/sdkwork.${env.SDKWORK_PROFILE_ID}.json`,
       ], app.directory, env);
     }
@@ -847,6 +850,8 @@ function standardsCheck() {
     ['check-source-config-standard.mjs', ['--root', '.']],
     ['check-vite-workspace-aliases.mjs', ['--root', '.']],
     ['check-application-layering.mjs', ['--root', '.']],
+    ['check-app-performance-standard.mjs', ['--root', '.']],
+    ['check-tailwind-integration.mjs', ['--root', '.']],
     ['check-topology-deployment-profiles.mjs', ['--root', '.']],
     ['check-online-dev-standard.mjs', ['--root', '.']],
     ['check-destructive-operation-patterns.mjs', ['--workspace', '.']],

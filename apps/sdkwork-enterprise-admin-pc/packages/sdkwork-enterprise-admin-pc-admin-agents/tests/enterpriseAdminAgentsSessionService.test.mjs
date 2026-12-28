@@ -103,13 +103,15 @@ function cursorPage(items, overrides = {}) {
 function createSessionApis(handlers = {}) {
   const calls = [];
   const call = (operation, ...args) => calls.push([operation, ...args]);
-  const sessionList = handlers.listSessions ?? (() => cursorPage([createSessionRecord()]));
+  const organizationSessionList = handlers.listSessions ?? (() => cursorPage([createSessionRecord()]));
   const apis = {
-    sessions: {
-      async list(agentId, params, options) {
-        call('sessions.list', agentId, params, options);
-        return sessionList(agentId, params, options);
+    organizationSessions: {
+      async list(params, options) {
+        call('organizationSessions.list', params, options);
+        return organizationSessionList(params, options);
       },
+    },
+    sessions: {
       async retrieve(agentId, sessionId, options) {
         call('sessions.retrieve', agentId, sessionId, options);
         return handlers.retrieveSession ? handlers.retrieveSession(agentId, sessionId, options) : createSessionRecord({ sessionId });
@@ -131,43 +133,33 @@ function createSessionApis(handlers = {}) {
   return { apis, calls };
 }
 
-test('session list reads every cursor page, filters keyword and status, and slices the requested page', async () => {
+test('session list sends one server-filtered organization session request per cursor page', async () => {
   const records = [
     createSessionRecord(),
     createSessionRecord({
       sessionId: 'session-2',
       ownerUserId: '102',
       title: 'Billing question',
-      status: 'closed',
+      status: 'active',
       createdAt: '2026-11-29T11:00:00.000Z',
       updatedAt: '2026-11-29T11:10:00.000Z',
     }),
-    createSessionRecord({
-      sessionId: 'session-3',
-      ownerUserId: '103',
-      title: 'Support renewal',
-      status: 'active',
-      createdAt: '2026-11-29T12:00:00.000Z',
-      updatedAt: '2026-11-29T12:10:00.000Z',
-    }),
   ];
   const { apis, calls } = createSessionApis({
-    listSessions: (agentId, params) => params.cursor === undefined
-      ? cursorPage([records[0], records[1]], { nextCursor: 'cursor-2', hasMore: true })
-      : cursorPage([records[2]]),
+    listSessions: (params) => params.cursor === undefined
+      ? cursorPage([records[0]], { nextCursor: 'cursor-2', hasMore: true })
+      : cursorPage([records[1]]),
   });
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  const result = await service.listSessions({ agentId: ' agent-1 ', keyword: ' SUPPORT ', status: 'active', page: 2, pageSize: 1 });
+  const first = await service.listSessions({ agentId: ' agent-1 ', keyword: ' SUPPORT ', status: 'active', pageSize: 1 });
 
   assert.deepEqual(calls, [
-    ['sessions.list', 'agent-1', { pageSize: 200 }, {}],
-    ['sessions.list', 'agent-1', { pageSize: 200, cursor: 'cursor-2' }, {}],
+    ['organizationSessions.list', { agentId: 'agent-1', pageSize: 1, q: 'SUPPORT', status: 'active' }, {}],
   ]);
-  assert.equal(result.total, 2);
-  assert.equal(result.page, 2);
-  assert.equal(result.pageSize, 1);
-  assert.deepEqual(result.items, [
+  assert.equal(first.nextCursor, 'cursor-2');
+  assert.equal(first.hasMore, true);
+  assert.deepEqual(first.items, [
     {
       sessionId: 'session-1',
       agentId: 'agent-1',
@@ -187,51 +179,47 @@ test('session list reads every cursor page, filters keyword and status, and slic
       archivedAt: null,
     },
   ]);
+
+  const second = await service.listSessions({ agentId: 'agent-1', pageSize: 1, cursor: 'cursor-2' });
+  assert.deepEqual(calls[1], [
+    'organizationSessions.list',
+    { agentId: 'agent-1', pageSize: 1, cursor: 'cursor-2' },
+    {},
+  ]);
+  assert.equal(second.nextCursor, null);
+  assert.equal(second.hasMore, false);
+  assert.deepEqual(second.items.map((session) => session.sessionId), ['session-2']);
 });
 
-test('session list orders newest first and reports the exact filtered total without filters', async () => {
+test('session list preserves the server page order without a client scan', async () => {
   const records = [
-    createSessionRecord(),
     createSessionRecord({
       sessionId: 'session-2',
       title: 'Billing question',
       createdAt: '2026-11-29T11:00:00.000Z',
       updatedAt: '2026-11-29T11:10:00.000Z',
     }),
+    createSessionRecord(),
   ];
-  const { apis } = createSessionApis({ listSessions: () => cursorPage(records) });
+  const { apis, calls } = createSessionApis({ listSessions: () => cursorPage(records) });
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  const result = await service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 8 });
+  const result = await service.listSessions({ agentId: 'agent-1', pageSize: 8 });
 
+  assert.equal(calls.length, 1);
   assert.deepEqual(result.items.map((session) => session.sessionId), ['session-2', 'session-1']);
-  assert.equal(result.total, 2);
+  assert.equal(result.nextCursor, null);
+  assert.equal(result.hasMore, false);
 });
 
-test('session list deduplicates overlapping cursor pages by session id', async () => {
-  const record = createSessionRecord();
-  const { apis } = createSessionApis({
-    listSessions: (agentId, params) => params.cursor === undefined
-      ? cursorPage([record], { nextCursor: 'cursor-2', hasMore: true })
-      : cursorPage([record]),
-  });
-  const service = createEnterpriseAdminAgentsSessionService(apis);
-
-  const result = await service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 8 });
-
-  assert.equal(result.total, 1);
-  assert.equal(result.items.length, 1);
-});
-
-test('session list requires an agent scope and valid page bounds before dispatch', async () => {
+test('session list requires an agent scope and valid page-size bounds before dispatch', async () => {
   const { apis, calls } = createSessionApis();
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  await assert.rejects(service.listSessions({ agentId: '   ', page: 1, pageSize: 8 }), EnterpriseAdminAgentsValidationError);
-  await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 0, pageSize: 8 }), EnterpriseAdminAgentsValidationError);
-  await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 0 }), EnterpriseAdminAgentsValidationError);
-  await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 201 }), EnterpriseAdminAgentsValidationError);
-  await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 1.5, pageSize: 8 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listSessions({ agentId: '   ', pageSize: 8 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listSessions({ agentId: 'agent-1', pageSize: 0 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listSessions({ agentId: 'agent-1', pageSize: 201 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listSessions({ agentId: 'agent-1', pageSize: 1.5 }), EnterpriseAdminAgentsValidationError);
   assert.equal(calls.length, 0);
 });
 
@@ -262,34 +250,28 @@ test('retrieveSession rejects an empty session id before dispatch', async () => 
   assert.equal(calls.length, 0);
 });
 
-test('listSessionItems follows cursors, sorts by sequence, slices pages, and maps tokens', async () => {
-  const records = [
-    createItemRecord({ itemId: 'item-2', kind: 'assistant_output', sequence: '2', content: null, outputTokens: '24' }),
-    createItemRecord({ itemId: 'item-1', sequence: '1' }),
-    createItemRecord({ itemId: 'item-3', kind: 'tool_call', sequence: '3', toolName: 'search', status: 'failed' }),
-  ];
+test('listSessionItems sends one cursor page request and maps token fields', async () => {
+  const item = createItemRecord({ itemId: 'item-3', kind: 'tool_call', sequence: '3', toolName: 'search', status: 'failed', content: null });
   const { apis, calls } = createSessionApis({
-    listSessionItems: (agentId, sessionId, params) => params.cursor === undefined
-      ? cursorPage([records[0], records[1]], { nextCursor: 'items-2', hasMore: true })
-      : cursorPage([records[2]]),
+    listSessionItems: () => cursorPage([item], { nextCursor: 'items-3', hasMore: true }),
   });
   const service = createEnterpriseAdminAgentsSessionService(apis);
   const controller = new AbortController();
 
-  const result = await service.listSessionItems('agent-1', 'session-1', { page: 2, pageSize: 2, signal: controller.signal });
+  const result = await service.listSessionItems('agent-1', 'session-1', { cursor: 'items-2', pageSize: 2, signal: controller.signal });
 
   assert.deepEqual(calls, [
-    ['sessionItems.list', 'agent-1', 'session-1', { pageSize: 200, sort: 'sequence' }, { signal: controller.signal }],
-    ['sessionItems.list', 'agent-1', 'session-1', { pageSize: 200, sort: 'sequence', cursor: 'items-2' }, { signal: controller.signal }],
+    ['sessionItems.list', 'agent-1', 'session-1', { pageSize: 2, sort: 'sequence', cursor: 'items-2' }, { signal: controller.signal }],
   ]);
-  assert.equal(result.total, 3);
+  assert.equal(result.nextCursor, 'items-3');
+  assert.equal(result.hasMore, true);
   assert.deepEqual(result.items, [{
     itemId: 'item-3',
     sessionId: 'session-1',
     kind: 'tool_call',
     status: 'failed',
     sequence: 3,
-    content: 'How do I invite a member?',
+    content: null,
     contentType: 'text/plain',
     modelId: null,
     providerId: null,
@@ -314,33 +296,27 @@ test('listSessionItems maps nullable content to an explicit null instead of empt
   });
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  const result = await service.listSessionItems('agent-1', 'session-1', { page: 1, pageSize: 8 });
+  const result = await service.listSessionItems('agent-1', 'session-1', { pageSize: 8 });
 
   assert.equal(result.items[0].content, null);
   assert.equal(result.items[0].contentType, null);
 });
 
-test('listTurns follows cursors, sorts oldest first, and maps usage fields', async () => {
-  const records = [
-    createTurnRecord({ turnId: 'turn-2', createdAt: '2026-11-28T10:01:00.000Z', errorCode: 'PROVIDER_TIMEOUT', status: 'failed', finishReason: null }),
-    createTurnRecord({ turnId: 'turn-1' }),
-  ];
+test('listTurns sends one cursor page request and maps usage fields', async () => {
+  const turn = createTurnRecord({ turnId: 'turn-2', createdAt: '2026-11-28T10:01:00.000Z', errorCode: 'PROVIDER_TIMEOUT', status: 'failed', finishReason: null });
   const { apis, calls } = createSessionApis({
-    listTurns: (agentId, sessionId, params) => params.cursor === undefined
-      ? cursorPage([records[0]], { nextCursor: 'turns-2', hasMore: true })
-      : cursorPage([records[1]]),
+    listTurns: () => cursorPage([turn], { nextCursor: 'turns-2', hasMore: true }),
   });
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  const result = await service.listTurns('agent-1', 'session-1', { page: 1, pageSize: 8 });
+  const result = await service.listTurns('agent-1', 'session-1', { pageSize: 8 });
 
   assert.deepEqual(calls, [
-    ['turns.list', 'agent-1', 'session-1', { pageSize: 200 }, {}],
-    ['turns.list', 'agent-1', 'session-1', { pageSize: 200, cursor: 'turns-2' }, {}],
+    ['turns.list', 'agent-1', 'session-1', { pageSize: 8 }, {}],
   ]);
-  assert.equal(result.total, 2);
-  assert.deepEqual(result.items.map((turn) => turn.turnId), ['turn-1', 'turn-2']);
-  assert.deepEqual(result.items[1], {
+  assert.equal(result.nextCursor, 'turns-2');
+  assert.equal(result.hasMore, true);
+  assert.deepEqual(result.items, [{
     turnId: 'turn-2',
     sessionId: 'session-1',
     agentId: 'agent-1',
@@ -358,7 +334,7 @@ test('listTurns follows cursors, sorts oldest first, and maps usage fields', asy
     createdAt: '2026-11-28T10:01:00.000Z',
     startedAt: '2026-11-28T10:00:11.000Z',
     completedAt: null,
-  });
+  }]);
 });
 
 test('session service rejects unsupported enum values and numeric payloads from the SDK', async () => {
@@ -367,12 +343,12 @@ test('session service rejects unsupported enum values and numeric payloads from 
   });
   const service = createEnterpriseAdminAgentsSessionService(apis);
 
-  await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 8 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listSessions({ agentId: 'agent-1', pageSize: 8 }), EnterpriseAdminAgentsValidationError);
 
   const { apis: numericApis } = createSessionApis({
     listSessions: () => cursorPage([createSessionRecord({ itemCount: 'not-a-number' })]),
   });
-  await assert.rejects(createEnterpriseAdminAgentsSessionService(numericApis).listSessions({ agentId: 'agent-1', page: 1, pageSize: 8 }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(createEnterpriseAdminAgentsSessionService(numericApis).listSessions({ agentId: 'agent-1', pageSize: 8 }), EnterpriseAdminAgentsValidationError);
 });
 
 const serviceErrorCases = [
@@ -393,7 +369,7 @@ for (const errorCase of serviceErrorCases) {
     });
     const service = createEnterpriseAdminAgentsSessionService(apis);
 
-    await assert.rejects(service.listSessions({ agentId: 'agent-1', page: 1, pageSize: 8 }), (reason) => {
+    await assert.rejects(service.listSessions({ agentId: 'agent-1', pageSize: 8 }), (reason) => {
       assert.ok(reason instanceof EnterpriseAdminAgentsServiceError);
       assert.equal(reason.code, errorCase.code);
       assert.equal(reason.cause, errorCase.reason);

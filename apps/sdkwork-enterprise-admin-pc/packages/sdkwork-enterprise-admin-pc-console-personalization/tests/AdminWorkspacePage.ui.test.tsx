@@ -98,14 +98,16 @@ describe('AdminWorkspacePage', () => {
     await screen.findByText(messages.favoritesEmpty);
     fireEvent.click(screen.getByRole('button', { name: messages.add.replace('{page}', 'Roles') }));
     await screen.findByRole('button', { name: messages.open.replace('{page}', 'Roles') });
-    fireEvent.click(screen.getByRole('button', { name: messages.add.replace('{page}', 'Agents') }));
-    await screen.findByRole('button', { name: messages.open.replace('{page}', 'Agents') });
+    await waitFor(() => expect((screen.getByRole('button', { name: messages.add.replace('{page}', 'Seats') }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: messages.add.replace('{page}', 'Seats') }));
+    await screen.findByRole('button', { name: messages.open.replace('{page}', 'Seats') });
+    await waitFor(() => expect((screen.getByRole('button', { name: messages.moveDown.replace('{page}', 'Roles') }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: messages.moveDown.replace('{page}', 'Roles') }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
     fireEvent.click(screen.getByRole('button', { name: messages.open.replace('{page}', 'Roles') }));
     expect(onNavigate).toHaveBeenCalledWith('roles');
-    fireEvent.click(screen.getByRole('button', { name: messages.remove.replace('{page}', 'Agents') }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: messages.open.replace('{page}', 'Agents') })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: messages.remove.replace('{page}', 'Seats') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: messages.open.replace('{page}', 'Seats') })).toBeNull());
   });
 
   it('applies density and rolls back failed saves with an error toast', async () => {

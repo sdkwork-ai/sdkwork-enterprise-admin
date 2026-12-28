@@ -201,6 +201,44 @@
   align-self: flex-start;
 }
 
+.ea-app-center-identity-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-app-center-identity-card h4 {
+  margin: 0;
+}
+
+.ea-app-center-identity-card > p {
+  margin: 0;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-app-center-products {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ea-app-center-products legend {
+  width: 100%;
+  margin-bottom: 4px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 720px) {
   .ea-app-center-detail-grid {
     grid-template-columns: minmax(0, 1fr);
