@@ -35,6 +35,27 @@ and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web
   The browser calls the `api.birdcoder.com` gateway cross-origin; gateway
   CORS reflects the `admin.*`/`h5.*` origins.
 
+## Deployment record — 2026-12-30 birdcoder.com (`api.birdcoder.com` edge)
+
+Rebuilt from `main` (`b7db8ce`) with
+`pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com` and
+`pnpm build:h5:prod:cloud -- --oem-domain birdcoder.com`
+(`cloud.production`, API origin `https://api.birdcoder.com`, binding SHA-256
+`8e53daff50dcc8bf3c9ce3f985c65e9f743f610d87840a01b7066faaf269367b`), deployed to
+`ubuntu@api.birdcoder.com` (stamp `20261229T195520Z`, backup under
+`/usr/share/sdkwork/enterprise-admin/backups/20261229T195520Z/`, previous chunks
+retained in `web/{pc,h5}.legacy/assets/`). The nginx files above were synced
+from this directory (including the `security-headers.conf` CSP/HSTS baseline),
+`nginx -t` passed, and the edge was reloaded; `sdkwork-api-cloud-gateway` was
+not touched (its audience allow-list already contains the birdcoder PC/H5
+deploy-application anchors). Verified on the server: all eight `admin.*`/`h5.*`
+hosts return 200 over both HTTP and HTTPS, desktop/iPad User-Agents get the PC
+bundle and mobile User-Agents the H5 bundle on `admin.*`, `h5.*` always serves
+H5, unknown `/assets/` files return 404, legacy chunks still resolve, and each
+host presents its wildcard certificate (valid to 2027-03-14). After the build
+the canonical carriers were restored to the catalog-default (`sdkwork`)
+materialization; the deployed bundles remain the birdcoder.com build above.
+
 ## Host / surface contract
 
 | Hosts | Surface |
