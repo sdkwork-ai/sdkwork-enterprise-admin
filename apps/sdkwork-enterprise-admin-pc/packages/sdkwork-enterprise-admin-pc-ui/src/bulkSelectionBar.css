@@ -1,0 +1,17 @@
+.ea-bulk-selection-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--ea-line);
+  background: var(--ea-surface-soft);
+}
+
+.ea-bulk-selection-count {
+  margin-right: 4px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}

@@ -49,10 +49,13 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
   const [filters, setFilters] = useState<UsageFilterValues>(createEmptyUsageFilterValues);
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [result, setResult] = useState<UsageDimensionResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [resultLoading, setResultLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState<unknown>(null);
+  const [resultError, setResultError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
-  const requestRevision = useRef(0);
+  const summaryRequest = useRef(0);
+  const dimensionRequest = useRef(0);
 
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
   const reset = useCallback((): void => {
@@ -61,32 +64,50 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
     setFilters(empty);
   }, []);
 
+  // Summary metrics describe the active filters only, not the selected
+  // grouping dimension; switching dimensions must not re-read the same summary.
   useEffect(() => {
     const current = { value: true };
-    const request = requestRevision.current + 1;
-    requestRevision.current = request;
-    setLoading(true);
-    setError(null);
+    const request = ++summaryRequest.current;
+    setSummaryLoading(true);
+    setSummaryError(null);
     setSummary(null);
+    const query = usageFiltersToQuery(filters);
+    void service.retrieveSummary(query).then((next) => {
+      if (!current.value || request !== summaryRequest.current) return;
+      setSummary(next);
+    }).catch((reason: unknown) => {
+      if (current.value && request === summaryRequest.current) setSummaryError(reason);
+    }).finally(() => {
+      if (current.value && request === summaryRequest.current) setSummaryLoading(false);
+    });
+    return () => {
+      current.value = false;
+    };
+  }, [filters, revision, service]);
+
+  useEffect(() => {
+    const current = { value: true };
+    const request = ++dimensionRequest.current;
+    setResultLoading(true);
+    setResultError(null);
     setResult(null);
     const query = usageFiltersToQuery(filters);
-    void Promise.all([
-      service.retrieveSummary(query),
-      service.listUsageByDimension(dimension, query),
-    ]).then(([nextSummary, nextResult]) => {
-      if (!current.value || request !== requestRevision.current) return;
-      setSummary(nextSummary);
-      setResult(nextResult);
+    void service.listUsageByDimension(dimension, query).then((next) => {
+      if (!current.value || request !== dimensionRequest.current) return;
+      setResult(next);
     }).catch((reason: unknown) => {
-      if (current.value && request === requestRevision.current) setError(reason);
+      if (current.value && request === dimensionRequest.current) setResultError(reason);
     }).finally(() => {
-      if (current.value && request === requestRevision.current) setLoading(false);
+      if (current.value && request === dimensionRequest.current) setResultLoading(false);
     });
     return () => {
       current.value = false;
     };
   }, [dimension, filters, revision, service]);
 
+  const loading = summaryLoading || resultLoading;
+  const error = summaryError ?? resultError;
   const rows = result?.items ?? [];
   const metrics = summaryMetrics(summary, messages, locale);
   const errorMessage = error === null ? '' : usageErrorMessage(error, messages);

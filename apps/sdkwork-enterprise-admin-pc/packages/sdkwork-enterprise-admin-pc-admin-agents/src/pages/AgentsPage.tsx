@@ -11,6 +11,7 @@ import {
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  BulkSelectionBar,
   createRoleVisibilityLabels,
   RoleVisibilityField,
   TagsInput,
@@ -148,6 +149,9 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [visibilityError, setVisibilityError] = useState<AgentsMessageIssue | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [agentBulkBusy, setAgentBulkBusy] = useState(false);
+  const agentSelectAllRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<EnterpriseAgentPage | null>(null);
@@ -175,6 +179,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   const [mediaToolDrafts, setMediaToolDrafts] = useState<Readonly<Record<string, boolean>>>({});
   const [mediaToolSaving, setMediaToolSaving] = useState<string | null>(null);
   const [mediaToolsRevision, setMediaToolsRevision] = useState(0);
+  const mediaToolsLoadedRevision = useRef<number | null>(null);
   const requestRevision = useRef(0);
   const viewTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const errorMessage = agentIssueMessage(error, messages);
@@ -238,6 +243,10 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service, statusFilter]);
 
+  useEffect(() => {
+    setSelectedAgentIds(new Set());
+  }, [categoryCode, debouncedKeyword, page, pageSize, revision, statusFilter]);
+
   // Header counters describe every agent matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
   useEffect(() => {
@@ -263,6 +272,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
 
   useEffect(() => {
     if (view !== 'mediaTools') return;
+    if (mediaToolsLoadedRevision.current === mediaToolsRevision) return;
     const controller = new AbortController();
     let current = true;
     setMediaToolsLoading(true);
@@ -271,6 +281,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
       if (!current || controller.signal.aborted) return;
       setMediaTools(next);
       setMediaToolDrafts({});
+      mediaToolsLoadedRevision.current = mediaToolsRevision;
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setMediaToolsError({ reason });
     }).finally(() => {
@@ -440,7 +451,87 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     setView('agents');
   };
 
+  const toggleAgentSelection = (agentId: string, checked: boolean): void => {
+    setSelectedAgentIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(agentId);
+      else next.delete(agentId);
+      return next;
+    });
+  };
+
+  const toggleAgentPageSelection = (checked: boolean): void => {
+    setSelectedAgentIds((current) => {
+      const next = new Set(current);
+      for (const agent of result?.items ?? []) {
+        if (checked) next.add(agent.agentId);
+        else next.delete(agent.agentId);
+      }
+      return next;
+    });
+  };
+
+  const runSelectedAgentStatus = async (status: 'active' | 'disabled'): Promise<void> => {
+    if (agentBulkBusy || selectedAgents.length === 0) return;
+    setAgentBulkBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const agent of selectedAgents) {
+        try {
+          await service.setStatus(agent.agentId, status, agent.version);
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setSelectedAgentIds(new Set());
+      refresh();
+    } finally {
+      setAgentBulkBusy(false);
+    }
+  };
+
+  const runSelectedCategoryStatus = async (
+    targets: readonly EnterpriseAgentCategory[],
+    status: 'active' | 'disabled',
+  ): Promise<void> => {
+    if (categoryBusy || targets.length === 0) return;
+    setCategoryBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const category of targets) {
+        try {
+          await service.updateCategory(category.code, categoryUpsertFromRow(category, { status }));
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setCategoryRevision((value) => value + 1);
+      refresh();
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
   const agents = result?.items ?? [];
+  const selectedAgents = agents.filter((agent) => selectedAgentIds.has(agent.agentId));
+  const allAgentsSelected = agents.length > 0 && agents.every((agent) => selectedAgentIds.has(agent.agentId));
+  useEffect(() => {
+    if (agentSelectAllRef.current !== null) {
+      agentSelectAllRef.current.indeterminate = selectedAgents.length > 0 && !allAgentsSelected;
+    }
+  }, [allAgentsSelected, selectedAgents.length]);
   const summaryMetricHint = summaryError !== null
     ? messages.summaryFailed
     : summary === null
@@ -508,8 +599,6 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
         {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : id === 'mediaTools' ? messages.mediaToolsTab : messages.categoriesTab}</button>)}
         <div className="ea-tabs-actions">
           <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => { setVisibilityError(null); setVisibilityOpen(true); }}>{messages.visibilityPolicy}</button>
-          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('active')}>{messages.bulkEnableAll}</button>
-          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('disabled')}>{messages.bulkDisableAll}</button>
           {view === 'categories' ? (
             <button className="ea-button is-primary" type="button" onClick={() => { setCategoryFormError(null); setCategoryDialog({ kind: 'create' }); }}>+ {messages.createCategory}</button>
           ) : (
@@ -529,19 +618,35 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
         ) : null}
         <section className="ea-panel ea-table-panel ea-agents-table-panel">
           <div className="ea-table-toolbar ea-agents-toolbar">
-            <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
+            <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button> : null}</label>
             <label className="ea-select-field"><span>{messages.category}</span><select value={categoryCode} onChange={(event) => { setCategoryCode(event.target.value); setPage(1); }}><option value="">{messages.allCategories}</option>{activeCategories.map((category) => <option key={category.id} value={category.code}>{category.parentId === null ? category.name : `— ${category.name}`}</option>)}</select></label>
             <label className="ea-select-field"><span>{messages.status}</span><select value={statusFilter} onChange={(event) => { const value = event.target.value; setStatusFilter(value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived' || value === 'deleted' ? value : ''); setPage(1); }}><option value="">{messages.allStatuses}</option>{(['draft', 'active', 'disabled', 'archived'] as const).map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
             <span className="ea-toolbar-spacer" />
             {categoriesErrorMessage ? <button className="ea-button" type="button" onClick={() => setCategoryRevision((value) => value + 1)}>{messages.retry}</button> : null}
             <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
           </div>
+          {!loading && errorMessage === '' ? (
+            <BulkSelectionBar
+              selectedCount={selectedAgents.length}
+              selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedAgents.length })}
+              enableAllLabel={messages.bulkEnableAll}
+              disableAllLabel={messages.bulkDisableAll}
+              enableSelectedLabel={messages.bulkEnableSelected}
+              disableSelectedLabel={messages.bulkDisableSelected}
+              busy={agentBulkBusy || bulkBusy || actionBusy}
+              onEnableAll={() => setBulkPending('active')}
+              onDisableAll={() => setBulkPending('disabled')}
+              onEnableSelected={() => void runSelectedAgentStatus('active')}
+              onDisableSelected={() => void runSelectedAgentStatus('disabled')}
+            />
+          ) : null}
           <div className="ea-table-scroll">
             <table className="ea-table ea-agents-table">
-              <thead><tr><th>{messages.name}</th><th>{messages.code}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+              <thead><tr><th className="ea-check-cell"><input ref={agentSelectAllRef} type="checkbox" aria-label={messages.selectAllRows} checked={allAgentsSelected} disabled={loading || agents.length === 0 || agentBulkBusy} onChange={(event) => toggleAgentPageSelection(event.currentTarget.checked)} /></th><th>{messages.name}</th><th>{messages.code}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
+                {loading ? <tr><td colSpan={9}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={9}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
                   <tr key={agent.agentId}>
+                    <td className="ea-check-cell"><input type="checkbox" aria-label={formatMessage(messages.selectRow, { name: agent.name })} checked={selectedAgentIds.has(agent.agentId)} disabled={agentBulkBusy} onChange={(event) => toggleAgentSelection(agent.agentId, event.currentTarget.checked)} /></td>
                     <td><div className="ea-agents-name-cell"><AgentThumbnail agent={agent} {...(uploadPort === undefined ? {} : { uploadPort })} /><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}{agent.config.screenshots.length > 0 ? ` · ${formatMessage(messages.screenshotsCount, { count: agent.config.screenshots.length })}` : ''}</small></button></div></td>
                     <td><code className="ea-agents-code">{agent.code}</code></td>
                     <td>{kindLabel(agent.kind, messages)}</td>
@@ -558,7 +663,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
                       </> : null}
                     </div></td>
                   </tr>
-                )) : <tr><td colSpan={8}><TableState title={debouncedKeyword || categoryCode || statusFilter ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode || statusFilter ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setCategoryCode(''); setStatusFilter(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
+                )) : <tr><td colSpan={9}><TableState title={debouncedKeyword || categoryCode || statusFilter ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode || statusFilter ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setCategoryCode(''); setStatusFilter(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
               </tbody>
             </table>
           </div>
@@ -613,6 +718,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
           onViewAgents={viewAgentsInCategory}
           onBulkEnable={() => { setCategoryFormError(null); setPendingCategoryBulk('active'); }}
           onBulkDisable={() => { setCategoryFormError(null); setPendingCategoryBulk('disabled'); }}
+          onSelectedStatus={(targets, status) => void runSelectedCategoryStatus(targets, status)}
         />
       </section>
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); showNoticeToast('createdDraftSuccess'); refresh(); }} /> : null}
@@ -1101,7 +1207,7 @@ function categoryDescendantIds(
   return excluded;
 }
 
-function CategoriesPanel({ categories, loading, error, busy, messages, locale, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewAgents, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, busy, messages, locale, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewAgents, onBulkEnable, onBulkDisable, onSelectedStatus }: {
   readonly categories: readonly EnterpriseAgentCategory[];
   readonly loading: boolean;
   readonly error: AgentsMessageIssue | null;
@@ -1117,10 +1223,16 @@ function CategoriesPanel({ categories, loading, error, busy, messages, locale, o
   readonly onViewAgents: (code: string) => void;
   readonly onBulkEnable: () => void;
   readonly onBulkDisable: () => void;
+  readonly onSelectedStatus: (
+    categories: readonly EnterpriseAgentCategory[],
+    status: 'active' | 'disabled',
+  ) => void;
 }) {
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const needle = keyword.trim().toLowerCase();
   const parentName = (category: EnterpriseAgentCategory): string => {
     if (category.parentId === null) return messages.categoryTopLevel;
@@ -1137,31 +1249,79 @@ function CategoriesPanel({ categories, loading, error, busy, messages, locale, o
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
   };
   const errorMessage = agentIssueMessage(error, messages);
+  const selectedCategories = visible.filter((category) => selectedIds.has(category.id));
+  const allVisibleSelected = visible.length > 0 && visible.every((category) => selectedIds.has(category.id));
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [keyword, statusFilter]);
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = selectedCategories.length > 0 && !allVisibleSelected;
+    }
+  }, [allVisibleSelected, selectedCategories.length]);
+  const toggleCategorySelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const toggleVisibleSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const category of visible) {
+        if (checked) next.add(category.id);
+        else next.delete(category.id);
+      }
+      return next;
+    });
+  };
   return (
     <>
       <div className="ea-table-toolbar ea-agents-toolbar">
         <div className="ea-agents-media-tools-heading"><strong>{messages.categoriesTab}</strong><p>{messages.categoriesHint}</p></div>
         <span className="ea-toolbar-spacer" />
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
       </div>
       <div className="ea-table-toolbar ea-agents-toolbar">
         <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.categoriesSearch} aria-label={messages.categoriesSearch} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
         <label className="ea-select-field"><span>{messages.status}</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">{messages.allStatuses}</option>{CATEGORY_LIFECYCLES.map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
       </div>
+      {!loading && error === null ? (
+        <BulkSelectionBar
+          selectedCount={selectedCategories.length}
+          selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedCategories.length })}
+          enableAllLabel={messages.bulkEnableCategories}
+          disableAllLabel={messages.bulkDisableCategories}
+          enableSelectedLabel={messages.bulkEnableSelected}
+          disableSelectedLabel={messages.bulkDisableSelected}
+          busy={busy}
+          onEnableAll={onBulkEnable}
+          onDisableAll={onBulkDisable}
+          onEnableSelected={() => {
+            onSelectedStatus(selectedCategories, 'active');
+            setSelectedIds(new Set());
+          }}
+          onDisableSelected={() => {
+            onSelectedStatus(selectedCategories, 'disabled');
+            setSelectedIds(new Set());
+          }}
+        />
+      ) : null}
       <div className="ea-table-scroll">
         <table className="ea-table ea-agents-categories-table">
-          <thead><tr><th>{messages.industry}</th><th>{messages.parentCategory}</th><th>{messages.description}</th><th>{messages.tags}</th><th>{messages.categorySortOrder}</th><th>{messages.status}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+          <thead><tr><th className="ea-check-cell"><input ref={selectAllRef} type="checkbox" aria-label={messages.selectAllRows} checked={allVisibleSelected} disabled={visible.length === 0 || busy} onChange={(event) => toggleVisibleSelection(event.currentTarget.checked)} /></th><th>{messages.industry}</th><th>{messages.parentCategory}</th><th>{messages.description}</th><th>{messages.tags}</th><th>{messages.categorySortOrder}</th><th>{messages.status}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
           <tbody>
-            {loading ? <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
-              : error !== null ? <tr><td colSpan={7}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button>} /></td></tr>
-              : categories.length === 0 ? <tr><td colSpan={7}><TableState title={messages.categoriesEmpty} /></td></tr>
-              : visible.length === 0 ? <tr><td colSpan={7}><TableState title={messages.noResults} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatusFilter(''); }}>{messages.resetFilters}</button>} /></td></tr>
+            {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr>
+              : error !== null ? <tr><td colSpan={8}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button>} /></td></tr>
+              : categories.length === 0 ? <tr><td colSpan={8}><TableState title={messages.categoriesEmpty} /></td></tr>
+              : visible.length === 0 ? <tr><td colSpan={8}><TableState title={messages.noResults} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatusFilter(''); }}>{messages.resetFilters}</button>} /></td></tr>
               : visible.map((category) => {
                 const siblings = siblingIndex(category);
                 return (
                   <tr key={category.id}>
+                    <td className="ea-check-cell"><input type="checkbox" aria-label={formatMessage(messages.selectRow, { name: category.name })} checked={selectedIds.has(category.id)} disabled={busy} onChange={(event) => toggleCategorySelection(category.id, event.currentTarget.checked)} /></td>
                     <td><span className="ea-table-title"><strong>{category.name}</strong><small title={category.code}>{category.code}</small></span></td>
                     <td>{parentName(category)}</td>
                     <td>{category.description.length > 0 ? category.description : messages.uncategorized}</td>

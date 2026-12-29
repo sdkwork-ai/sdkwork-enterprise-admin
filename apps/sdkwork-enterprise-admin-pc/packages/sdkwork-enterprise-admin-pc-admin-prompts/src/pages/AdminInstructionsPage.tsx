@@ -156,7 +156,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
               aria-label={messages.search}
             />
             {keyword.length > 0 ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <span className="ea-toolbar-spacer" />
@@ -213,7 +213,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
                     <TableState
                       title={debouncedKeyword.length > 0 ? messages.noResults : messages.empty}
                       action={debouncedKeyword.length > 0 ? (
-                        <button className="ea-button" type="button" onClick={() => { setKeyword(''); setPage(1); }}>{messages.resetFilters}</button>
+                        <button className="ea-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>{messages.resetFilters}</button>
                       ) : (
                         <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
                       )}

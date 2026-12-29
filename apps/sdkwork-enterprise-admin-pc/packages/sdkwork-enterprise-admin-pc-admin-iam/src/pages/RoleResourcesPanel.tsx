@@ -66,7 +66,9 @@ const standard = isPlatformStandardIamRole(role);
   const resourceRequestId = useRef(0);
   const permissionRequestId = useRef(0);
   const savingRef = useRef(false);
+  const resourceLoadDeferred = useRef(false);
   const observedAuthorizationRevision = useRef(authorizationRevision);
+  const skipAuthorizationRefresh = useRef(false);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
   const cancelSaveRef = useRef<HTMLButtonElement | null>(null);
@@ -103,14 +105,16 @@ const standard = isPlatformStandardIamRole(role);
   }, []);
 
   useEffect(() => {
-    if (savingRef.current) return;
+    if (savingRef.current || saving) return;
+    const next = keyword.trim();
+    if (next === debouncedKeyword) return;
     const timer = window.setTimeout(() => {
       if (savingRef.current) return;
-      setDebouncedKeyword(keyword.trim());
+      setDebouncedKeyword(next);
       setPage(1);
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [keyword, saving]);
+  }, [debouncedKeyword, keyword, saving]);
 
   useEffect(() => {
     const next = permissionKeyword.trim();
@@ -129,7 +133,10 @@ const standard = isPlatformStandardIamRole(role);
   }, [debouncedPermissionKeyword, permissionKeyword]);
 
   const loadResources = useCallback(async (): Promise<boolean> => {
-    if (savingRef.current) return false;
+    if (savingRef.current) {
+      resourceLoadDeferred.current = true;
+      return false;
+    }
     const current = ++resourceRequestId.current;
     setLoadingResources(true);
     setResourcesFailed(false);
@@ -215,11 +222,27 @@ const standard = isPlatformStandardIamRole(role);
     }
   }, [debouncedPermissionKeyword, permissionPage, permissionPageSize, role.id, selectedResource, service]);
 
-  useEffect(() => { void loadResources(); }, [loadResources, revision]);
+  useEffect(() => {
+    if (savingRef.current) {
+      resourceLoadDeferred.current = true;
+      return;
+    }
+    resourceLoadDeferred.current = false;
+    void loadResources();
+  }, [loadResources, revision]);
+  useEffect(() => {
+    if (saving || !resourceLoadDeferred.current) return;
+    resourceLoadDeferred.current = false;
+    void loadResources();
+  }, [loadResources, saving]);
   useEffect(() => { void loadPermissions(); }, [loadPermissions, revision]);
   useEffect(() => {
     if (observedAuthorizationRevision.current === authorizationRevision) return;
     observedAuthorizationRevision.current = authorizationRevision;
+    if (skipAuthorizationRefresh.current) {
+      skipAuthorizationRefresh.current = false;
+      return;
+    }
     if (!savingRef.current) {
       // A grant committed elsewhere can invalidate queued drafts. The server
       // state is the authority, so refresh it and drop stale local changes.
@@ -365,6 +388,7 @@ const standard = isPlatformStandardIamRole(role);
     } else {
       onNotice({ key: 'resourceSaved' });
     }
+    if (onAuthorizationChange !== undefined) skipAuthorizationRefresh.current = true;
     onAuthorizationChange?.();
   };
 

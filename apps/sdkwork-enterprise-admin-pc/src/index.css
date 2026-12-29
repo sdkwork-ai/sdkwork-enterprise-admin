@@ -8,6 +8,29 @@
 @variant dark (&:is([data-sdk-color-mode="dark"] *));
 
 /*
+ * The skip link lives in index.html so keyboard users can reach it before any
+ * JavaScript chunk loads. Keep it visually hidden until focused here in the
+ * eager entry stylesheet: the shell stylesheet is lazy-loaded and is absent on
+ * the sign-in screen.
+ */
+.ea-skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 200;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ea-accent-solid, #146be6);
+  color: var(--ea-accent-contrast, #ffffff);
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.ea-skip-link:focus {
+  transform: translateY(0);
+}
+
+/*
  * Shared team plan grid layout.
  *
  * Tailwind may emit the responsive `.md:grid-cols-*` utilities before the base

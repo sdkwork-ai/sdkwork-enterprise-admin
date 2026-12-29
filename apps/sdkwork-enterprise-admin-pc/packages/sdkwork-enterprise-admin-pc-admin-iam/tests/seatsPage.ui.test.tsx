@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrganizationDepartment, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat, IamEnterpriseSeatBlacklistEntry, IamEnterpriseSeatPolicy } from '../src/services/enterpriseAdminIamService.ts';
@@ -299,6 +299,27 @@ describe('seat management workspace', () => {
     expect(await screen.findByText('Remove selected members from the blocklist')).toBeTruthy();
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
     await waitFor(() => expect(service.removeSeatBlacklistEntry).toHaveBeenCalledWith('tenant-1', 'order-1', 'entry-1'));
+  });
+
+  it('reuses cached department policy and blocklist pages when revisiting their views', async () => {
+    const service = createService();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
+    const policyPages = () => service.listSeatPolicies.mock.calls.filter((call) => call[2].pageSize === 20).length;
+    fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
+    await waitFor(() => expect(policyPages()).toBe(1));
+    fireEvent.click(screen.getByRole('tab', { name: 'Assigned members' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Department policies' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(policyPages()).toBe(1);
+    fireEvent.click(screen.getByRole('tab', { name: 'Assigned members' }));
+
+    const blacklistPages = () => service.listSeatBlacklist.mock.calls.filter((call) => call[2].pageSize === 20).length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Member blocklist' }));
+    await waitFor(() => expect(blacklistPages()).toBe(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to seat management' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Member blocklist' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(blacklistPages()).toBe(1);
   });
 
   it('renders department-automatic seats with a disabled release action', async () => {

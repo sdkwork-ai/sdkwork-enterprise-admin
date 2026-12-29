@@ -44,6 +44,7 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   bool _continuationInFlight = false;
   bool _disposed = false;
   Future<void>? _refreshFlight;
+  Future<IamAccountScopePolicy?>? _accountScopePolicyFlight;
 
   /// Current public lifecycle state.
   SessionStatus get status => _status;
@@ -65,12 +66,23 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   /// Reads the server-resolved account-scope policy for this runtime
   /// application. Returns null when the IAM port does not expose the generated
   /// runtime resource (the host then keeps the historical both-channel form).
-  Future<IamAccountScopePolicy?> getAccountScopePolicy() async {
+  Future<IamAccountScopePolicy?> getAccountScopePolicy() {
     final IamSessionPort port = _iam;
     if (port is! IamAccountScopePolicyPort) {
-      return null;
+      return Future<IamAccountScopePolicy?>.value();
     }
-    return (port as IamAccountScopePolicyPort).accountScopePolicy();
+    final Future<IamAccountScopePolicy?>? activeFlight =
+        _accountScopePolicyFlight;
+    if (activeFlight != null) return activeFlight;
+    late final Future<IamAccountScopePolicy?> flight;
+    flight = (port as IamAccountScopePolicyPort).accountScopePolicy()
+        .whenComplete(() {
+          if (identical(_accountScopePolicyFlight, flight)) {
+            _accountScopePolicyFlight = null;
+          }
+        });
+    _accountScopePolicyFlight = flight;
+    return flight;
   }
 
   /// Requests a password-reset code through the generated IAM app SDK.

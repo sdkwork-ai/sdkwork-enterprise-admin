@@ -39,6 +39,7 @@ import {
   createEnterpriseAdminMemoryService,
   type EnterpriseAdminKnowledgeService,
   type EnterpriseAdminMemoryService,
+  type KnowledgeMemberDirectory,
 } from '@sdkwork/enterprise-admin-pc-admin-knowledge';
 import {
   createEnterpriseAdminCommerceService,
@@ -172,6 +173,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly usageService: EnterpriseAdminUsageService | null;
   readonly expertsService: EnterpriseAdminExpertsService | null;
   readonly knowledgeService: EnterpriseAdminKnowledgeService | null;
+  readonly knowledgeMemberDirectory: KnowledgeMemberDirectory;
   readonly memoryService: EnterpriseAdminMemoryService | null;
   readonly agentEditorCatalogs: EnterpriseAgentEditorCatalogs;
   readonly personalizationService: EnterpriseAdminPersonalizationService | null;
@@ -429,6 +431,7 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminOverviewService({
         organization: iamBackendClient.iam.organizations,
         members: iamBackendClient.iam.organizationMemberships.roster,
+        ...(teamSubscriptionService === null ? {} : { seatOverview: teamSubscriptionService }),
         seats: iamBackendClient.iam.enterpriseSeats,
         grants: iamBackendClient.iam.enterpriseGrants,
         publisherOrders: iamBackendClient.iam.publisherEnterpriseOrders,
@@ -461,6 +464,10 @@ export function createEnterpriseAdminConsoleComposition({
     ? null
     : createEnterpriseAdminKnowledgeService({
         spaces: knowledgebaseBackendClient.knowledge.spaces,
+        spaceBrowser: knowledgebaseBackendClient.knowledge.spaces.browser,
+        spaceMembers: knowledgebaseBackendClient.knowledge.spaces.members,
+        spaceProviderBindings: knowledgebaseBackendClient.knowledge.spaces.providerBindings,
+        documentContent: knowledgebaseBackendClient.knowledge.documents.content,
         providerCatalog: knowledgebaseBackendClient.knowledge.providerCatalog,
         providerDefault: knowledgebaseBackendClient.knowledge.providerDefault,
         providerCredentialReferences: knowledgebaseBackendClient.knowledge.providerCredentialReferences,
@@ -625,6 +632,76 @@ export function createEnterpriseAdminConsoleComposition({
         positionAssignments: iamBackendClient.iam.positionAssignments,
         departmentAssignments: iamBackendClient.iam.departmentAssignments,
       }, organizationId);
+  // Creator display names for the knowledge list are resolved in bounded
+  // batches: the organization roster first (exact user-id batch), then the IAM
+  // tenant user directory when the session or permission has no organization
+  // roster. A directory failure returns the names it resolved and never blocks
+  // the space list.
+  const knowledgeMemberNameCache = new Map<string, string>();
+  const knowledgeMemberProbedIds = new Set<string>();
+  const knowledgeMemberDirectory: KnowledgeMemberDirectory = {
+    async resolveNames(userIds) {
+      const requestedIds = [...new Set(userIds.map((id) => id.trim()).filter((id) => id.length > 0 && id !== '0'))];
+      if (requestedIds.length === 0) return new Map();
+      const resolved = new Map<string, string>();
+      for (const id of requestedIds) {
+        const cached = knowledgeMemberNameCache.get(id);
+        if (cached !== undefined) resolved.set(id, cached);
+      }
+      const ids = requestedIds.filter((id) => !resolved.has(id) && !knowledgeMemberProbedIds.has(id));
+      if (ids.length === 0) return resolved;
+      const idSet = new Set(ids);
+      let fallbackComplete = true;
+      if (organizationSession) {
+        for (let index = 0; index < ids.length; index += 200) {
+          const chunk = ids.slice(index, index + 200);
+          try {
+            const result = await organizationPort.listMembers({
+              departmentId: null,
+              includeDescendants: false,
+              keyword: '',
+              status: 'all',
+              userIds: chunk,
+              page: 1,
+              pageSize: chunk.length,
+            });
+            for (const member of result.items) {
+              const name = member.name.trim();
+              if (idSet.has(member.id) && name.length > 0) resolved.set(member.id, name);
+            }
+          } catch {
+            // Fall through to the tenant user directory.
+          }
+        }
+      }
+      if (ids.some((id) => !resolved.has(id))) {
+        for (let page = 1; page <= 25; page += 1) {
+          const missing = ids.some((id) => !resolved.has(id));
+          if (!missing) break;
+          try {
+            const result = await iamService.listUsers({ page, pageSize: 100, status: 'all' });
+            for (const user of result.items) {
+              if (idSet.has(user.id) && !resolved.has(user.id)) {
+                const name = user.title.trim();
+                if (name.length > 0) resolved.set(user.id, name);
+              }
+            }
+            if (result.items.length === 0 || page * result.pageSize >= result.total) break;
+          } catch {
+            fallbackComplete = false;
+            break;
+          }
+        }
+      }
+      for (const [id, name] of resolved) {
+        knowledgeMemberNameCache.set(id, name);
+      }
+      if (fallbackComplete) {
+        for (const id of ids) knowledgeMemberProbedIds.add(id);
+      }
+      return resolved;
+    },
+  };
   const iamConsolePort = iamBackendClient === null
     ? unavailableConsolePort
     : createEnterpriseAdminIamConsolePort(unavailableConsolePort, {
@@ -684,6 +761,7 @@ export function createEnterpriseAdminConsoleComposition({
     usageService,
     expertsService,
     knowledgeService,
+    knowledgeMemberDirectory,
     memoryService,
     agentEditorCatalogs,
     personalizationService: settingsAppClient === null

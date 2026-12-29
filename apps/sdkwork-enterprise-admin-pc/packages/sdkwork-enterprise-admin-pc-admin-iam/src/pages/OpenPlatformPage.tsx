@@ -72,6 +72,9 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   const clientsRequest = useRef(0);
   const keysRequest = useRef(0);
   const installationsRequest = useRef(0);
+  const clientsLoadedKey = useRef('');
+  const keysLoadedKey = useRef('');
+  const installationsLoadedKey = useRef('');
   const baseId = useId();
   const clientTitleId = `${baseId}-client-title`;
   const createKeyTitleId = `${baseId}-create-key-title`;
@@ -79,12 +82,15 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
 
   useEffect(() => {
     if (activeTab !== 'clients') return;
+    const loadKey = `${clientsPage}:${clientsPageSize}:${clientsRevision}`;
+    if (clientsLoadedKey.current === loadKey) return;
     const request = ++clientsRequest.current;
     setClientsLoading(true);
     setClientsError(null);
     void service.listOauthClients({ page: clientsPage, pageSize: clientsPageSize }).then((next) => {
       if (request !== clientsRequest.current) return;
       setClients(next);
+      clientsLoadedKey.current = loadKey;
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (clientsPage > lastPage) setClientsPage(lastPage);
     }).catch((reason: unknown) => {
@@ -96,12 +102,15 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
 
   useEffect(() => {
     if (activeTab !== 'keys') return;
+    const loadKey = `${keysPage}:${keysPageSize}:${keysRevision}`;
+    if (keysLoadedKey.current === loadKey) return;
     const request = ++keysRequest.current;
     setKeysLoading(true);
     setKeysError(null);
     void service.listApiKeys({ page: keysPage, pageSize: keysPageSize }).then((next) => {
       if (request !== keysRequest.current) return;
       setKeys(next);
+      keysLoadedKey.current = loadKey;
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (keysPage > lastPage) setKeysPage(lastPage);
     }).catch((reason: unknown) => {
@@ -113,12 +122,15 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
 
   useEffect(() => {
     if (activeTab !== 'installations') return;
+    const loadKey = `${installationsPage}:${installationsPageSize}:${installationsRevision}`;
+    if (installationsLoadedKey.current === loadKey) return;
     const request = ++installationsRequest.current;
     setInstallationsLoading(true);
     setInstallationsError(null);
     void service.listInstallations({ page: installationsPage, pageSize: installationsPageSize }).then((next) => {
       if (request !== installationsRequest.current) return;
       setInstallations(next);
+      installationsLoadedKey.current = loadKey;
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (installationsPage > lastPage) setInstallationsPage(lastPage);
     }).catch((reason: unknown) => {

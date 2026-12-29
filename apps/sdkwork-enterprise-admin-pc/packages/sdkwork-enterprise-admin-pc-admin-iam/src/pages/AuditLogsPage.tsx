@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ConsoleListResult, ConsoleRecord } from '@sdkwork/enterprise-admin-pc-core';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { ListPagination } from '../components/ListPagination.tsx';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { formatCommerceDateTime, formatCommerceMessage } from '../commerceView.ts';
 import { auditLogsErrorMessage } from '../iamErrors.ts';
 import { auditLogsMessagesFor, type IamLocale } from '../i18n.ts';
@@ -65,7 +64,8 @@ function toAuditLogRow(record: ConsoleRecord): AuditLogRow {
 export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
   const messages = auditLogsMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [result, setResult] = useState<ConsoleListResult | null>(null);
@@ -87,13 +87,24 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
   }, []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     const request = ++listRequest.current;
     setLoading(true);
     setLoadError(null);
     void service.listAuditEvents({
       page,
       pageSize,
-      ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+      ...(appliedKeyword.length > 0 ? { keyword: appliedKeyword } : {}),
     }).then((next) => {
       if (request !== listRequest.current) return;
       setResult(next);
@@ -104,7 +115,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
     }).finally(() => {
       if (request === listRequest.current) setLoading(false);
     });
-  }, [debouncedKeyword, page, pageSize, revision, service]);
+  }, [appliedKeyword, page, pageSize, revision, service]);
 
   useEffect(() => {
     const request = ++detailRequest.current;
@@ -127,7 +138,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
   const closeDetail = (): void => setSelectedId(null);
 
   const rows = (result?.items ?? []).map(toAuditLogRow);
-  const hasFilters = debouncedKeyword.length > 0;
+  const hasFilters = appliedKeyword.length > 0;
   const loadErrorText = loadError === null ? '' : auditLogsErrorMessage(loadError, messages);
   const detailErrorText = detailError === null ? '' : auditLogsErrorMessage(detailError, messages);
   const payloadText = detail === null ? '' : JSON.stringify(detail.payload, null, 2);
@@ -143,7 +154,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
               value={keyword}
               placeholder={messages.searchPlaceholder}
               aria-label={messages.searchPlaceholder}
-              onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+              onChange={(event) => setKeyword(event.target.value)}
             />
           </label>
           <span className="ea-toolbar-spacer" />

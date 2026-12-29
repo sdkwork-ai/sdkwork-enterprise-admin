@@ -69,9 +69,11 @@ export function RoleMembersPanel({ role, service, locale, permissions, organizat
 
   useEffect(() => {
     if (saving) return;
-    const timer = window.setTimeout(() => { setDebouncedKeyword(keyword.trim()); setPage(1); }, 220);
+    const next = keyword.trim();
+    if (next === debouncedKeyword) return;
+    const timer = window.setTimeout(() => { setDebouncedKeyword(next); setPage(1); }, 220);
     return () => window.clearTimeout(timer);
-  }, [keyword, saving]);
+  }, [debouncedKeyword, keyword, saving]);
 
   const load = useCallback(async (): Promise<void> => {
     const current = ++requestId.current;

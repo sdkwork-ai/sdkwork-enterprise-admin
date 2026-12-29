@@ -139,6 +139,14 @@ export function TeamSeatsPage({
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const policiesLoadedKey = useRef('');
+  const unmetLoadedKey = useRef('');
+  const blacklistLoadedKey = useRef('');
+  const auditLoadedKey = useRef('');
+  const rosterCache = useRef(new Map<string, {
+    readonly organizationPort: OrganizationPort;
+    readonly items: readonly OrganizationMember[];
+  }>());
 
   // Server-paginated seat list (filters and page live on the server).
   const [seats, setSeats] = useState<readonly TeamSeatAssignment[]>([]);
@@ -471,9 +479,16 @@ export function TeamSeatsPage({
   ]);
 
   // Resolve only the visible row ids for the active view in one batch.
+  const rosterBatchKey = rosterBatchIds.join('|');
   useEffect(() => {
     if (rosterBatchIds.length === 0) {
       setMembers([]);
+      return undefined;
+    }
+    const cacheKey = `${revision}:${rosterBatchKey}`;
+    const cached = rosterCache.current.get(cacheKey);
+    if (cached !== undefined && cached.organizationPort === organizationPort) {
+      setMembers(cached.items);
       return undefined;
     }
     let active = true;
@@ -486,14 +501,16 @@ export function TeamSeatsPage({
       page: 1,
       pageSize: rosterBatchIds.length,
     }).then((result) => {
-      if (active) setMembers(result.items);
+      if (!active) return;
+      rosterCache.current.set(cacheKey, { organizationPort, items: result.items });
+      setMembers(result.items);
     }).catch(() => {
       if (!active) return;
       setMembers([]);
       setEnrichmentError(true);
     });
     return () => { active = false; };
-  }, [organizationPort, revision, rosterBatchIds]);
+  }, [organizationPort, revision, rosterBatchIds, rosterBatchKey]);
 
   // The blacklist add dialog searches the active organization roster; load it
   // only for this explicit action, never for normal seat/policy/audit views.
@@ -511,6 +528,8 @@ export function TeamSeatsPage({
   // Department policies tab: one server page per request (active tab only).
   useEffect(() => {
     if (activeView !== 'policies' || !canSeeDetails || !hasSubscription) return undefined;
+    const loadKey = `${policyPage}:${revision}`;
+    if (policiesLoadedKey.current === loadKey) return undefined;
     let active = true;
     setPoliciesLoading(true);
     setDetailsError(false);
@@ -520,6 +539,7 @@ export function TeamSeatsPage({
       setPolicies(result.items);
       setPolicyTotal(result.total);
       setPolicyHasMore(result.hasMore ?? result.page < lastPage);
+      policiesLoadedKey.current = loadKey;
       if (result.page > lastPage) setPolicyPage(lastPage);
     }).catch(() => {
       if (!active) return;
@@ -536,6 +556,8 @@ export function TeamSeatsPage({
   // Unmet candidates: server-filtered by policy and server-paginated.
   useEffect(() => {
     if (activeView !== 'policies' || !canSeeDetails || !hasSubscription) return undefined;
+    const loadKey = `${unmetPage}:${unmetPolicyId}:${revision}`;
+    if (unmetLoadedKey.current === loadKey) return undefined;
     let active = true;
     setUnmetLoading(true);
     void service.listUnmetSeatCandidates(
@@ -548,6 +570,7 @@ export function TeamSeatsPage({
       setUnmet(result.items);
       setUnmetTotal(result.total);
       setUnmetHasMore(result.hasMore ?? result.page < lastPage);
+      unmetLoadedKey.current = loadKey;
       if (result.page > lastPage) setUnmetPage(lastPage);
     }).catch(() => {
       if (!active) return;
@@ -564,6 +587,8 @@ export function TeamSeatsPage({
   // Member blacklist view: one server page per request (active view only).
   useEffect(() => {
     if (activeView !== 'blacklist' || !capabilities.read || !hasSubscription) return undefined;
+    const loadKey = `${blacklistPage}:${revision}`;
+    if (blacklistLoadedKey.current === loadKey) return undefined;
     let active = true;
     setBlacklistLoading(true);
     setBlacklistError(false);
@@ -573,6 +598,7 @@ export function TeamSeatsPage({
       setBlacklist(result.items);
       setBlacklistTotal(result.total);
       setBlacklistHasMore(result.hasMore ?? result.page < lastPage);
+      blacklistLoadedKey.current = loadKey;
       if (result.page > lastPage) setBlacklistPage(lastPage);
     }).catch(() => {
       if (!active) return;
@@ -695,23 +721,30 @@ export function TeamSeatsPage({
     return () => { active = false; };
   }, [seatUsageReader, seats]);
 
-  // The audit is a full-organization seat-read operation.
+  // The audit is a full-organization seat-read operation and loads only when
+  // its view is active (one cached read per page/revision).
   useEffect(() => {
     let active = true;
-    setAuditError(null);
     if (!canSeeAudit || !hasSubscription) {
+      auditLoadedKey.current = '';
+      setAuditError(null);
       setAuditItems([]);
       setAuditTotal(0);
       setAuditHasMore(false);
       setAuditLoading(false);
       return () => { active = false; };
     }
+    if (activeView !== 'audit') return () => { active = false; };
+    const loadKey = `${auditPage}:${revision}`;
+    if (auditLoadedKey.current === loadKey) return () => { active = false; };
+    setAuditError(null);
     setAuditLoading(true);
     void service.listSeatAudit(auditPage, AUDIT_PAGE_SIZE).then((result) => {
       if (!active) return;
       setAuditItems(result.items);
       setAuditTotal(result.total);
       setAuditHasMore(result.hasMore);
+      auditLoadedKey.current = loadKey;
     }).catch((reason: unknown) => {
       if (!active) return;
       setAuditItems([]);
@@ -722,7 +755,7 @@ export function TeamSeatsPage({
       if (active) setAuditLoading(false);
     });
     return () => { active = false; };
-  }, [auditPage, canSeeAudit, hasSubscription, revision, service]);
+  }, [activeView, auditPage, canSeeAudit, hasSubscription, revision, service]);
 
   useEffect(() => {
     if (bulkOpen && bulkResult !== null) {

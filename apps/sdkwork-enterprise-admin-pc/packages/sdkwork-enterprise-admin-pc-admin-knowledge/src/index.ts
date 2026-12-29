@@ -6,8 +6,15 @@ export {
 export type {
   EnterpriseAdminKnowledgeApis,
   EnterpriseAdminKnowledgeService,
+  KnowledgeBrowserNodeSummary,
+  KnowledgeMemberDirectory,
+  KnowledgeBrowserPageSummary,
+  KnowledgeBrowserQuery,
+  KnowledgeBrowserView,
   KnowledgeCursorPage,
   KnowledgeCursorQuery,
+  KnowledgeDocumentContentSummary,
+  KnowledgeProviderBindingSummary,
   KnowledgeProviderCredentialCreateInput,
   KnowledgeProviderCredentialListQuery,
   KnowledgeProviderCredentialReference,
@@ -22,6 +29,7 @@ export type {
   KnowledgeServiceErrorCode,
   KnowledgeSpaceCreateInput,
   KnowledgeSpaceListQuery,
+  KnowledgeSpaceMemberSummary,
   KnowledgeSpaceScope,
   KnowledgeSpaceSummary,
 } from './services/knowledgeService.ts';

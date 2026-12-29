@@ -124,6 +124,7 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
     setAgentInput('');
     setAgentId('');
     setKeyword('');
+    setDebouncedKeyword('');
     setStatus(null);
     resetPaging();
     setResult(null);
@@ -174,7 +175,7 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
               aria-label={messages.keyword}
               onChange={(event) => setKeyword(event.target.value)}
             />
-            {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
+            {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); resetPaging(); }}>×</button> : null}
           </label>
           <label className="ea-select-field">
             <span>{messages.statusFilter}</span>
@@ -223,7 +224,7 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
                   <td className="ea-action-cell"><button type="button" onClick={() => setSelected(session)}>{messages.open}</button></td>
                 </tr>
               )) : (
-                <tr><td colSpan={7}><TableState title={filtered ? messages.noResultsTitle : messages.emptyTitle} description={filtered ? messages.noResultsHint : messages.emptyHint} action={filtered ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatus(null); resetPaging(); }}>{messages.resetFilters}</button> : undefined} /></td></tr>
+                <tr><td colSpan={7}><TableState title={filtered ? messages.noResultsTitle : messages.emptyTitle} description={filtered ? messages.noResultsHint : messages.emptyHint} action={filtered ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setStatus(null); resetPaging(); }}>{messages.resetFilters}</button> : undefined} /></td></tr>
               )}
             </tbody>
           </table>

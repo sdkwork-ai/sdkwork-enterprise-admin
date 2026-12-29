@@ -923,6 +923,22 @@ describe('AdminConnectorsPage', () => {
     expect(await screen.findByText('Updated 5 records (disabled → active)')).toBeTruthy();
   });
 
+  it('renders bulk actions in the selection bar and updates selected servers', async () => {
+    const service = createFakeService();
+    const { container } = render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    const bar = container.querySelector('.ea-bulk-selection-bar') as HTMLElement;
+    const toolbar = container.querySelector('.ea-table-toolbar') as HTMLElement;
+    expect(within(bar).getByText('0 selected')).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: messages.bulkEnableServers })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: messages.bulkEnableServers })).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alpha server' }));
+    expect(within(bar).getByText('1 selected')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: messages.bulkDisableSelected }));
+    await waitFor(() => expect(service.updateServer).toHaveBeenCalledWith('mcp.alpha', { lifecycleStatus: 'disabled' }));
+  });
+
   it('allows personalizing a featured shelf code from the edit drawer', async () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);

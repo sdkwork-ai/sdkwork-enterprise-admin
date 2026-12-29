@@ -251,7 +251,7 @@ test('maps organization, member, seat, order and agent totals from live SDK oper
     value: 42, source: 'iam.organizationMemberships.roster.list', complete: true,
   });
   assert.deepEqual(overview.seats, {
-    active: 12, released: 3, total: 15, source: 'iam.enterpriseSeats.list', complete: true,
+    used: 12, available: 3, total: 15, source: 'iam.enterpriseSeats.list', complete: true,
   });
   assert.deepEqual(overview.orders, {
     total: 2, active: 1, source: 'iam.enterpriseOrders.list', complete: true,
@@ -569,9 +569,80 @@ test('derives the seat order from the first active grant when no order id is inj
   const overview = await service.loadOverview();
 
   assert.deepEqual(overview.seats, {
-    active: 12, released: 3, total: 15, source: 'iam.enterpriseSeats.list', complete: true,
+    used: 12, available: 3, total: 15, source: 'iam.enterpriseSeats.list', complete: true,
   });
   assert.ok(calls.some(([name, tenantId, orderId]) => name === 'seats.list' && tenantId === 'tenant-1' && orderId === 'grant-1'));
+});
+
+test('prefers the membership team seat overview without requiring an IAM enterprise order', async () => {
+  const calls = [];
+  const { apis } = createApis({
+    seatOverview: {
+      async getSeatOverview() {
+        calls.push(['teamSeatOverview.retrieve']);
+        return {
+          hasSubscription: true,
+          seatsPurchased: 5,
+          seatsUsed: 2,
+          organizationSeatsAvailable: 3,
+        };
+      },
+    },
+    grants: {
+      async list(tenantId, params, requestOptions) {
+        calls.push(['grants.list', tenantId, params, requestOptions]);
+        return { items: [], pageInfo: { mode: 'offset', page: 1, pageSize: 100, totalItems: '0', totalPages: 0, hasMore: false } };
+      },
+    },
+    publisherOrders: {
+      async list(tenantId, params, requestOptions) {
+        calls.push(['publisherOrders.list', tenantId, params, requestOptions]);
+        return { items: [], pageInfo: { mode: 'offset', page: 1, pageSize: 100, totalItems: '0', totalPages: 0, hasMore: false } };
+      },
+    },
+  });
+  const overview = await createEnterpriseAdminOverviewService(apis, { organizationId: 'org-1', tenantId: 'tenant-1' }).loadOverview();
+
+  assert.deepEqual(overview.seats, {
+    used: 2, available: 3, total: 5, source: 'membership.teamSeatOverview.retrieve', complete: true,
+  });
+  assert.equal(calls.filter(([name]) => name === 'teamSeatOverview.retrieve').length, 1);
+  assert.equal(calls.filter(([name]) => name === 'seats.list').length, 0);
+  assert.equal(overview.limitations.some((limitation) => limitation.code === 'seatsContextMissing'), false);
+});
+
+test('reports the membership team seat query failure without fabricating a zero', async () => {
+  const { apis } = createApis({
+    seatOverview: {
+      async getSeatOverview() {
+        throw new Error('team seat overview unavailable');
+      },
+    },
+  });
+  const overview = await createEnterpriseAdminOverviewService(apis, { organizationId: 'org-1', tenantId: 'tenant-1' }).loadOverview();
+
+  assert.equal(overview.seats, null);
+  assert.ok(overview.limitations.some((limitation) => (
+    limitation.code === 'seatsUnavailable'
+    && limitation.source === 'membership.teamSeatOverview.retrieve'
+  )));
+});
+
+test('reports malformed membership team seat totals as unavailable', async () => {
+  const { apis } = createApis({
+    seatOverview: {
+      async getSeatOverview() {
+        return { seatsPurchased: 5, seatsUsed: '2' };
+      },
+    },
+  });
+  const overview = await createEnterpriseAdminOverviewService(apis, { organizationId: 'org-1', tenantId: 'tenant-1' }).loadOverview();
+
+  assert.equal(overview.seats, null);
+  assert.ok(overview.limitations.some((limitation) => (
+    limitation.code === 'seatsUnavailable'
+    && limitation.source === 'membership.teamSeatOverview.retrieve'
+  )));
 });
 
 test('reports extension sections unavailable instead of fabricated zeros when ports are absent', async () => {

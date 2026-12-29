@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { createEnterpriseAdminAuthComposition } from './composition/enterpriseAdminAuth';
-import { AuthStatus, EnterpriseAdminAuthRoot } from './auth/EnterpriseAdminAuthRoot';
+import { EnterpriseAdminAuthRoot } from './auth/EnterpriseAdminAuthRoot';
+import { AuthStatus } from './components/AuthStatus';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 

@@ -48,6 +48,7 @@ export function EnterpriseAdminShell({
     routeController.getSnapshot,
     routeController.getSnapshot,
   );
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<string>>(() => new Set([tab]));
   const [drivePorts, setDrivePorts] = useState<EnterpriseAdminH5DrivePorts | null>(null);
   const [driveStatus, setDriveStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [driveAttempt, setDriveAttempt] = useState(0);
@@ -56,6 +57,10 @@ export function EnterpriseAdminShell({
     routeController.connect();
     return () => routeController.disconnect();
   }, [routeController]);
+
+  useEffect(() => {
+    setVisitedTabs((current) => current.has(tab) ? current : new Set([...current, tab]));
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== 'files') return;
@@ -139,27 +144,37 @@ export function EnterpriseAdminShell({
         <Suspense
           fallback={<p className="empty-copy" role="status">{routeFallbackLabel()}</p>}
         >
-          {tab === 'overview' ? <OverviewPage config={config} session={sessionService.current()} /> : null}
-          {tab === 'components' ? <ComponentsPage /> : null}
-          {tab === 'files' ? (
-            drivePorts !== null
-              ? <FilesPage uploadPort={drivePorts.uploadPort} filesPort={drivePorts.filesPort} />
-              : driveStatus === 'error'
-                ? (
-                    <div className="error-copy" role="alert">
-                      <p>{h5Message('enterprise.admin.h5.files.loadFailed')}</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDriveStatus('idle');
-                          setDriveAttempt((current) => current + 1);
-                        }}
-                      >
-                        {h5Message('enterprise.admin.h5.files.retry')}
-                      </button>
-                    </div>
-                  )
-                : <p className="empty-copy" role="status">{routeFallbackLabel()}</p>
+          {visitedTabs.has('overview') ? (
+            <div hidden={tab !== 'overview'}>
+              <OverviewPage config={config} session={sessionService.current()} />
+            </div>
+          ) : null}
+          {visitedTabs.has('components') ? (
+            <div hidden={tab !== 'components'}>
+              <ComponentsPage />
+            </div>
+          ) : null}
+          {visitedTabs.has('files') ? (
+            <div hidden={tab !== 'files'}>
+              {drivePorts !== null
+                ? <FilesPage uploadPort={drivePorts.uploadPort} filesPort={drivePorts.filesPort} />
+                : driveStatus === 'error'
+                  ? (
+                      <div className="error-copy" role="alert">
+                        <p>{h5Message('enterprise.admin.h5.files.loadFailed')}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDriveStatus('idle');
+                            setDriveAttempt((current) => current + 1);
+                          }}
+                        >
+                          {h5Message('enterprise.admin.h5.files.retry')}
+                        </button>
+                      </div>
+                    )
+                  : <p className="empty-copy" role="status">{routeFallbackLabel()}</p>}
+            </div>
           ) : null}
         </Suspense>
       </main>

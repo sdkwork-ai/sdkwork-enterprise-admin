@@ -49,6 +49,7 @@ import {
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  BulkSelectionBar,
   CatalogItemField,
   CatalogItemPickerDialog,
   createCatalogItemPickerLabels,
@@ -355,6 +356,15 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [activeTopTab, setActiveTopTab] = useState<PluginsTopTab>('plugins');
+  const [previewVisited, setPreviewVisited] = useState(false);
+  const [policiesVisited, setPoliciesVisited] = useState(false);
+  const [statsVisited, setStatsVisited] = useState(false);
+  const selectTopTab = (tab: PluginsTopTab): void => {
+    if (tab === 'preview') setPreviewVisited(true);
+    if (tab === 'policies') setPoliciesVisited(true);
+    if (tab === 'stats') setStatsVisited(true);
+    setActiveTopTab(tab);
+  };
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [categoryCode, setCategoryCode] = useState('');
@@ -388,16 +398,22 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState>(null);
   const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>(null);
   const [pendingBulk, setPendingBulk] = useState<BulkConfirmState>(null);
+  const [selectedPluginIds, setSelectedPluginIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [pluginBulkBusy, setPluginBulkBusy] = useState(false);
+  const pluginSelectAllRef = useRef<HTMLInputElement>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
   const [featuredShelvesLoading, setFeaturedShelvesLoading] = useState(false);
   const [featuredShelvesError, setFeaturedShelvesError] = useState<PluginsMessageIssue | null>(null);
   const [featuredRevision, setFeaturedRevision] = useState(0);
+  const featuredLoadedRevision = useRef<number | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
   const publicationsErrorMessage = issueMessage(publicationsError, messages);
   const plugins = result?.items ?? [];
+  const selectedPlugins = plugins.filter((entry) => selectedPluginIds.has(entry.id));
+  const allPluginsSelected = plugins.length > 0 && plugins.every((entry) => selectedPluginIds.has(entry.id));
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const sortedCategories = useMemo(
     () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -454,12 +470,16 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   // after every shelf mutation through featuredRevision).
   useEffect(() => {
     if (activeTopTab !== 'preview' && activeTopTab !== 'featured') return;
+    if (featuredLoadedRevision.current === featuredRevision) return;
     const controller = new AbortController();
     let current = true;
     setFeaturedShelvesLoading(true);
     setFeaturedShelvesError(null);
     void service.listFeaturedShelves(controller.signal).then((next) => {
-      if (current && !controller.signal.aborted) setFeaturedShelves(next);
+      if (current && !controller.signal.aborted) {
+        setFeaturedShelves(next);
+        featuredLoadedRevision.current = featuredRevision;
+      }
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setFeaturedShelvesError({ reason });
     }).finally(() => {
@@ -517,6 +537,16 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
       controller.abort();
     };
   }, [revision, service]);
+
+  useEffect(() => {
+    setSelectedPluginIds(new Set());
+  }, [categoryCode, debouncedKeyword, page, pageSize, revision]);
+
+  useEffect(() => {
+    if (pluginSelectAllRef.current !== null) {
+      pluginSelectAllRef.current.indeterminate = selectedPlugins.length > 0 && !allPluginsSelected;
+    }
+  }, [allPluginsSelected, selectedPlugins.length]);
 
   // Header counters describe every plugin matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
@@ -722,6 +752,78 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
     }, 'updatedSuccess');
   };
 
+  const togglePluginSelection = (id: string, checked: boolean): void => {
+    setSelectedPluginIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const togglePluginPageSelection = (checked: boolean): void => {
+    setSelectedPluginIds((current) => {
+      const next = new Set(current);
+      for (const entry of plugins) {
+        if (checked) next.add(entry.id);
+        else next.delete(entry.id);
+      }
+      return next;
+    });
+  };
+
+  const runSelectedPluginStatus = async (status: 'active' | 'disabled'): Promise<void> => {
+    if (pluginBulkBusy || selectedPlugins.length === 0) return;
+    setPluginBulkBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const plugin of selectedPlugins) {
+        try {
+          await service.updatePlugin(plugin.pluginKey, { lifecycleStatus: status });
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setSelectedPluginIds(new Set());
+      refresh();
+    } finally {
+      setPluginBulkBusy(false);
+    }
+  };
+
+  const runSelectedCategoryStatus = async (
+    targets: readonly EnterprisePluginCategory[],
+    status: EnterprisePluginCategoryLifecycleStatus,
+  ): Promise<void> => {
+    if (formBusy || targets.length === 0) return;
+    setFormBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const category of targets) {
+        try {
+          await service.updateCategory(category.categoryCode, { lifecycleStatus: status });
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setCategoryRevision((value) => value + 1);
+    } finally {
+      setFormBusy(false);
+    }
+  };
+
   const runDelete = async (): Promise<void> => {
     if (pendingDelete === null || actionBusy) return;
     setActionBusy(true);
@@ -841,7 +943,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             tabIndex={activeTopTab === tab ? 0 : -1}
             aria-selected={activeTopTab === tab}
             aria-controls={`ea-plugins-toppanel-${tab}`}
-            onClick={() => setActiveTopTab(tab)}
+            onClick={() => selectTopTab(tab)}
           >
             {tab === 'plugins'
               ? `${messages.pluginListTab} (${formatNumber(result?.total ?? 0)})`
@@ -860,8 +962,8 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
           ) : null}
         </div>
       </div>
-      {activeTopTab === 'preview' ? (
-        <section id="ea-plugins-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-preview">
+      {previewVisited ? (
+        <section id="ea-plugins-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-preview" hidden={activeTopTab !== 'preview'}>
           <PluginsPreviewPanel
             service={service}
             categories={sortedCategories}
@@ -909,7 +1011,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                   aria-label={messages.search}
                 />
                 {keyword ? (
-                  <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+                  <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button>
                 ) : null}
               </label>
               <label className="ea-select-field">
@@ -935,15 +1037,38 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                   {messages.retryCategories}
                 </button>
               ) : null}
-              <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'plugins', status: 'active' }); }}>{messages.bulkEnablePlugins}</button>
-              <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'plugins', status: 'disabled' }); }}>{messages.bulkDisablePlugins}</button>
               <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
             </div>
+            {!loading && errorMessage === '' ? (
+              <BulkSelectionBar
+                selectedCount={selectedPlugins.length}
+                selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedPlugins.length })}
+                enableAllLabel={messages.bulkEnablePlugins}
+                disableAllLabel={messages.bulkDisablePlugins}
+                enableSelectedLabel={messages.bulkEnableSelected}
+                disableSelectedLabel={messages.bulkDisableSelected}
+                busy={pluginBulkBusy || actionBusy}
+                onEnableAll={() => { setPendingBulk({ target: 'plugins', status: 'active' }); }}
+                onDisableAll={() => { setPendingBulk({ target: 'plugins', status: 'disabled' }); }}
+                onEnableSelected={() => void runSelectedPluginStatus('active')}
+                onDisableSelected={() => void runSelectedPluginStatus('disabled')}
+              />
+            ) : null}
             <div className="ea-table-scroll">
               <table className="ea-table ea-plugins-table">
                 <caption className="ea-sr-only">{messages.title}</caption>
                 <thead>
                   <tr>
+                    <th className="ea-check-cell">
+                      <input
+                        ref={pluginSelectAllRef}
+                        type="checkbox"
+                        aria-label={messages.selectAllRows}
+                        checked={allPluginsSelected}
+                        disabled={loading || plugins.length === 0 || pluginBulkBusy}
+                        onChange={(event) => togglePluginPageSelection(event.currentTarget.checked)}
+                      />
+                    </th>
                     <th>{messages.name}</th>
                     <th>{messages.category}</th>
                     <th>{messages.status}</th>
@@ -954,10 +1079,10 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr>
+                    <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
                   ) : errorMessage ? (
                     <tr>
-                      <td colSpan={6}>
+                      <td colSpan={7}>
                         <TableState
                           alert
                           title={messages.loadFailed}
@@ -967,6 +1092,15 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                     </tr>
                   ) : plugins.length > 0 ? plugins.map((plugin) => (
                     <tr key={plugin.id}>
+                      <td className="ea-check-cell">
+                        <input
+                          type="checkbox"
+                          aria-label={formatMessage(messages.selectRow, { name: plugin.name })}
+                          checked={selectedPluginIds.has(plugin.id)}
+                          disabled={pluginBulkBusy}
+                          onChange={(event) => togglePluginSelection(plugin.id, event.currentTarget.checked)}
+                        />
+                      </td>
                       <td>
                         <span className="ea-plugins-identity">
                           <PluginAvatar plugin={plugin} />
@@ -1021,7 +1155,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={6}>
+                      <td colSpan={7}>
                         <TableState
                           title={filtersActive ? messages.noResults : messages.empty}
                           {...(filtersActive ? {} : { description: messages.emptyHint })}
@@ -1031,6 +1165,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                               type="button"
                               onClick={() => {
                                 setKeyword('');
+                                setDebouncedKeyword('');
                                 setCategoryCode('');
                                 setPage(1);
                               }}
@@ -1096,11 +1231,12 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             onViewPlugins={viewPluginsInCategory}
             onBulkEnable={() => { setPendingBulk({ target: 'categories', status: 'active' }); }}
             onBulkDisable={() => { setPendingBulk({ target: 'categories', status: 'disabled' }); }}
+            onSelectedStatus={runSelectedCategoryStatus}
           />
         </section>
       ) : null}
-      {activeTopTab === 'policies' ? (
-        <section id="ea-plugins-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-policies">
+      {policiesVisited ? (
+        <section id="ea-plugins-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-policies" hidden={activeTopTab !== 'policies'}>
           <DistributionPoliciesPanel
             service={service}
             messages={messages}
@@ -1109,8 +1245,8 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
           />
         </section>
       ) : null}
-      {activeTopTab === 'stats' ? (
-        <section id="ea-plugins-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-stats">
+      {statsVisited ? (
+        <section id="ea-plugins-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-plugins-toptab-stats" hidden={activeTopTab !== 'stats'}>
           <UsageStatsPanel
             service={service}
             categories={sortedCategories}
@@ -2102,7 +2238,7 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
  * create and edit categories, reorder siblings, jump to the category-filtered
  * plugin list, delete categories, and flip every category in the login scope.
  */
-function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable, onSelectedStatus }: {
   readonly categories: readonly EnterprisePluginCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2120,10 +2256,16 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
   readonly onViewPlugins: (categoryCode: string) => void;
   readonly onBulkEnable: () => void;
   readonly onBulkDisable: () => void;
+  readonly onSelectedStatus: (
+    categories: readonly EnterprisePluginCategory[],
+    status: EnterprisePluginCategoryLifecycleStatus,
+  ) => void;
 }) {
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const needle = keyword.trim().toLowerCase();
   const visible = categories.filter((category) => {
     if (statusFilter.length > 0 && category.lifecycleStatus !== statusFilter) return false;
@@ -2145,6 +2287,34 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
     if (category.parentId === '0') return messages.categoryTopLevel;
     const parent = categories.find((entry) => entry.id === category.parentId);
     return parent === undefined ? messages.notProvided : pluginCategoryDisplayName(parent, locale);
+  };
+  const selectedCategories = visible.filter((category) => selectedIds.has(category.id));
+  const allVisibleSelected = visible.length > 0 && visible.every((category) => selectedIds.has(category.id));
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [keyword, statusFilter]);
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = selectedCategories.length > 0 && !allVisibleSelected;
+    }
+  }, [allVisibleSelected, selectedCategories.length]);
+  const toggleCategorySelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const toggleVisibleSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const category of visible) {
+        if (checked) next.add(category.id);
+        else next.delete(category.id);
+      }
+      return next;
+    });
   };
 
   return (
@@ -2179,10 +2349,29 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
       </div>
+      {!loading && error.length === 0 ? (
+        <BulkSelectionBar
+          selectedCount={selectedCategories.length}
+          selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedCategories.length })}
+          enableAllLabel={messages.bulkEnableCategories}
+          disableAllLabel={messages.bulkDisableCategories}
+          enableSelectedLabel={messages.bulkEnableSelected}
+          disableSelectedLabel={messages.bulkDisableSelected}
+          busy={busy}
+          onEnableAll={onBulkEnable}
+          onDisableAll={onBulkDisable}
+          onEnableSelected={() => {
+            onSelectedStatus(selectedCategories, 'active');
+            setSelectedIds(new Set());
+          }}
+          onDisableSelected={() => {
+            onSelectedStatus(selectedCategories, 'disabled');
+            setSelectedIds(new Set());
+          }}
+        />
+      ) : null}
       {loading ? (
         <div className="ea-plugins-state"><p role="status">{messages.loading}</p></div>
       ) : error.length > 0 ? (
@@ -2199,6 +2388,16 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
           <table className="ea-table ea-plugins-categories-table">
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allVisibleSelected}
+                    disabled={visible.length === 0 || busy}
+                    onChange={(event) => toggleVisibleSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th>{messages.category}</th>
                 <th>{messages.categoryParent}</th>
                 <th>{messages.descriptionField}</th>
@@ -2213,6 +2412,15 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
                 const siblings = siblingIndex(category);
                 return (
                   <tr key={category.id}>
+                    <td className="ea-check-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={formatMessage(messages.selectRow, { name: pluginCategoryDisplayName(category, locale) })}
+                        checked={selectedIds.has(category.id)}
+                        disabled={busy}
+                        onChange={(event) => toggleCategorySelection(category.id, event.currentTarget.checked)}
+                      />
+                    </td>
                     <td>
                       <span className="ea-table-title">
                         <strong>{pluginCategoryDisplayName(category, locale)}</strong>
@@ -2378,36 +2586,59 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
   const [summary, setSummary] = useState<EnterprisePluginSummary | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<PluginsMessageIssue | null>(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [listError, setListError] = useState<PluginsMessageIssue | null>(null);
+  const [summaryError, setSummaryError] = useState<PluginsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState('');
+  const loading = listLoading || summaryLoading;
+  const error = listError ?? summaryError;
 
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
-    setLoading(true);
-    setError(null);
+    setListLoading(true);
+    setListError(null);
     const category = categoryFilter.length > 0 ? { categoryCode: categoryFilter } : {};
-    void Promise.all([
-      service.listPlugins({ page, pageSize, ...category, signal: controller.signal }),
-      service.retrievePluginSummary({ ...category, signal: controller.signal }),
-    ]).then(([next, nextSummary]) => {
+    void service.listPlugins({ page, pageSize, ...category, signal: controller.signal }).then((next) => {
       if (!current || controller.signal.aborted) return;
       setResult(next);
-      setSummary(nextSummary);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (next.page > lastPage) setPage(lastPage);
     }).catch((reason: unknown) => {
-      if (current && !controller.signal.aborted) setError({ reason });
+      if (current && !controller.signal.aborted) setListError({ reason });
     }).finally(() => {
-      if (current && !controller.signal.aborted) setLoading(false);
+      if (current && !controller.signal.aborted) setListLoading(false);
     });
     return () => {
       current = false;
       controller.abort();
     };
   }, [categoryFilter, page, pageSize, revision, service]);
+
+  // The summary only describes the active category, not the current page;
+  // paging must not re-read the same aggregate.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    void service.retrievePluginSummary({
+      ...(categoryFilter.length > 0 ? { categoryCode: categoryFilter } : {}),
+      signal: controller.signal,
+    }).then((nextSummary) => {
+      if (current && !controller.signal.aborted) setSummary(nextSummary);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setSummaryLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [categoryFilter, revision, service]);
 
   const rows = result?.items ?? [];
   const total = result?.total ?? summary?.total ?? 0;

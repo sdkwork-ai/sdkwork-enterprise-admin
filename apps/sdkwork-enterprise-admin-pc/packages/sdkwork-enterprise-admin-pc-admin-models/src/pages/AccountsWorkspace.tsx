@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
@@ -19,6 +20,7 @@ import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
 import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import { SearchableSelect } from './SearchableSelect.tsx';
+import { useFloatingListbox } from './useFloatingListbox.ts';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
 type AccountEditorState = { readonly mode: AccountEditorMode; readonly account: EnterpriseAdminUpstreamAccount | null };
@@ -44,6 +46,31 @@ function statusLabel(account: EnterpriseAdminUpstreamAccount, messages: ModelsPa
   return account.status === 'active' ? messages.statusActive : messages.statusInactive;
 }
 
+function GroupFilterGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 3.2h11L9.4 7.9v4.2l-2.8 1.4V7.9L2.5 3.2Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function GroupSearchGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M10.2 10.2 13.6 13.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function GroupBulkActionsGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.6 4.4l1.1 1.1 2-2M7.4 4.5h6M2.6 8.9l1.1 1.1 2-2M7.4 9h6M7.4 13h6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function commandFromForm(
   form: {
     accountName: string;
@@ -56,6 +83,8 @@ function commandFromForm(
     timeoutMs: string;
     status: 'active' | 'inactive';
     mockEnabled: boolean;
+    billingEnabled: boolean;
+    organizationId?: string;
     defaultBaseUrl: string;
     apiKey: string;
   },
@@ -81,6 +110,10 @@ function commandFromForm(
     ...(parsedTimeout !== undefined ? { timeoutMs: parsedTimeout } : {}),
     status: form.status,
     mockEnabled: form.mockEnabled,
+    billingEnabled: form.billingEnabled,
+    ...(form.organizationId !== undefined && form.organizationId.trim() !== ''
+      ? { organizationId: form.organizationId.trim() }
+      : {}),
     defaultBaseUrl: form.defaultBaseUrl.trim() === '' ? null : form.defaultBaseUrl.trim(),
     ...(form.apiKey.trim() !== '' ? { apiKey: form.apiKey.trim() } : {}),
   };
@@ -93,6 +126,7 @@ function AccountEditorDialog({
   suppliers,
   groups,
   selectedGroupId,
+  organizationId,
   messages,
   onClose,
   onSubmit,
@@ -103,6 +137,7 @@ function AccountEditorDialog({
   readonly suppliers: readonly EnterpriseAdminUpstreamSupplier[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly selectedGroupId: string | null;
+  readonly organizationId?: string;
   readonly messages: ModelsPageMessages;
   readonly onClose: () => void;
   readonly onSubmit: (command: EnterpriseAdminUpstreamAccountCommand) => Promise<void>;
@@ -127,6 +162,7 @@ function AccountEditorDialog({
   const [timeoutMs, setTimeoutMs] = useState(account?.timeoutMs === null || account?.timeoutMs === undefined ? '120000' : String(account.timeoutMs));
   const [status, setStatus] = useState<'active' | 'inactive'>(account?.status ?? 'active');
   const [mockEnabled, setMockEnabled] = useState(account?.mockEnabled ?? false);
+  const [billingEnabled, setBillingEnabled] = useState(account?.billingEnabled ?? true);
   const [defaultBaseUrl, setDefaultBaseUrl] = useState(account?.defaultBaseUrl ?? '');
   const [apiKey, setApiKey] = useState('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => {
@@ -205,7 +241,9 @@ function AccountEditorDialog({
     }
     const command = commandFromForm({
       accountName, accountCode: '', supplierId, authMethodCode, contractCostMultiplier, quotaLimit,
-      rpmLimit, timeoutMs, status, mockEnabled, defaultBaseUrl, apiKey,
+      rpmLimit, timeoutMs, status, mockEnabled, billingEnabled,
+      ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId } : {}),
+      defaultBaseUrl, apiKey,
     }, mode, messages);
     if (command === null) {
       setError(accountName.trim() === ''
@@ -355,6 +393,17 @@ function AccountEditorDialog({
               <span>{messages.defaultBaseUrlLabel}</span>
               <input value={defaultBaseUrl} disabled={busy} placeholder={messages.defaultBaseUrlPlaceholder} onChange={(event) => setDefaultBaseUrl(event.target.value)} />
             </label>
+            <label className="ea-form-field">
+              <span>{messages.organizationIdLabel}</span>
+              <input value={organizationId ?? account?.organizationId ?? ''} readOnly disabled />
+            </label>
+            <div className="ea-form-field">
+              <span>{messages.billingEnabledLabel}</span>
+              <span className="ea-account-mock-option">
+                <input type="checkbox" checked={billingEnabled} disabled={busy} onChange={(event) => setBillingEnabled(event.target.checked)} />
+                <small>{messages.billingEnabledHint}</small>
+              </span>
+            </div>
             <label className="ea-form-field ea-account-editor-wide">
               <span>{messages.mockEnabledLabel}</span>
               <span className="ea-account-mock-option">
@@ -482,6 +531,8 @@ export function AccountsWorkspace({
   groupsState,
   messages,
   locale,
+  organizationId,
+  tabActionsHost,
   onRetryGroups,
   onGroupChanged,
 }: {
@@ -490,6 +541,8 @@ export function AccountsWorkspace({
   readonly groupsState: 'loading' | 'ready' | 'failed';
   readonly messages: ModelsPageMessages;
   readonly locale: 'zh-CN' | 'en-US';
+  readonly organizationId?: string;
+  readonly tabActionsHost?: HTMLElement | null;
   readonly onRetryGroups: () => void;
   readonly onGroupChanged: () => void;
 }) {
@@ -518,6 +571,38 @@ export function AccountsWorkspace({
   const groupBulkBusyRef = useRef(false);
   const [groupBulkDeleteOpen, setGroupBulkDeleteOpen] = useState(false);
   const groupSelectAllRef = useRef<HTMLInputElement>(null);
+  const [groupFilterOpen, setGroupFilterOpen] = useState(false);
+  const [groupBulkActionsOpen, setGroupBulkActionsOpen] = useState(false);
+  const groupFilterRootRef = useRef<HTMLDivElement>(null);
+  const groupFilterTriggerRef = useRef<HTMLButtonElement>(null);
+  const groupFilterPanelId = useId();
+  const groupBulkRootRef = useRef<HTMLDivElement>(null);
+  const groupBulkTriggerRef = useRef<HTMLButtonElement>(null);
+  const groupBulkPanelId = useId();
+  const [groupSearchOpen, setGroupSearchOpen] = useState(false);
+  const groupSearchInputRef = useRef<HTMLInputElement>(null);
+  const groupSearchTriggerRef = useRef<HTMLButtonElement>(null);
+  const restoreGroupSearchFocusRef = useRef(false);
+  const closeGroupFilter = useCallback((returnFocus: boolean): void => {
+    setGroupFilterOpen(false);
+    if (returnFocus) groupFilterTriggerRef.current?.focus();
+  }, []);
+  const closeGroupBulkActions = useCallback((returnFocus: boolean): void => {
+    setGroupBulkActionsOpen(false);
+    if (returnFocus) groupBulkTriggerRef.current?.focus();
+  }, []);
+  const groupFilterPopover = useFloatingListbox({
+    open: groupFilterOpen,
+    onClose: closeGroupFilter,
+    triggerRef: groupFilterTriggerRef,
+    rootRef: groupFilterRootRef,
+  });
+  const groupBulkPopover = useFloatingListbox({
+    open: groupBulkActionsOpen,
+    onClose: closeGroupBulkActions,
+    triggerRef: groupBulkTriggerRef,
+    rootRef: groupBulkRootRef,
+  });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<AccountEditorState | null>(null);
   const [groupEditor, setGroupEditor] = useState<EnterpriseAdminUpstreamAccountGroup | null | undefined>(undefined);
@@ -525,6 +610,8 @@ export function AccountsWorkspace({
   const [costTarget, setCostTarget] = useState<EnterpriseAdminUpstreamAccount | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const statusScanCache = useRef<{ readonly key: string; readonly items: readonly EnterpriseAdminUpstreamAccount[] } | null>(null);
+  const suppliersLoadedRevision = useRef<number | null>(null);
   const [initOpen, setInitOpen] = useState(false);
   const [initLoading, setInitLoading] = useState(false);
   const [initPlan, setInitPlan] = useState<EnterpriseAdminOfficialGroupInitialization | null>(null);
@@ -540,6 +627,7 @@ export function AccountsWorkspace({
     let current = true;
     setLoading(true);
     setLoadError(null);
+    const scanKey = `${revision}|${statusFilter}|${appliedQuery.trim()}`;
     const loadAccounts = async (): Promise<Awaited<ReturnType<EnterpriseAdminModelGroupsService['listAccounts']>>> => {
       if (statusFilter === 'all') {
         return service.listAccounts({
@@ -550,17 +638,25 @@ export function AccountsWorkspace({
         });
       }
       // The accounts list contract has no status query parameter, so a status
-      // filter reads the bounded account set and paginates it locally.
-      const collected: EnterpriseAdminUpstreamAccount[] = [];
-      for (let sourcePage = 1; sourcePage <= 20; sourcePage += 1) {
-        const source = await service.listAccounts({
-          page: sourcePage,
-          pageSize: 200,
-          ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
-          signal: controller.signal,
-        });
-        collected.push(...source.items);
-        if (source.items.length === 0 || collected.length >= source.total) break;
+      // filter reads the bounded account set once per filter/revision and
+      // paginates the cached result locally on page changes.
+      let collected: readonly EnterpriseAdminUpstreamAccount[];
+      if (statusScanCache.current !== null && statusScanCache.current.key === scanKey) {
+        collected = statusScanCache.current.items;
+      } else {
+        const scanned: EnterpriseAdminUpstreamAccount[] = [];
+        for (let sourcePage = 1; sourcePage <= 20; sourcePage += 1) {
+          const source = await service.listAccounts({
+            page: sourcePage,
+            pageSize: 200,
+            ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
+            signal: controller.signal,
+          });
+          scanned.push(...source.items);
+          if (source.items.length === 0 || scanned.length >= source.total) break;
+        }
+        collected = scanned;
+        statusScanCache.current = { key: scanKey, items: scanned };
       }
       const matching = collected.filter((account) => account.status === statusFilter);
       const lastPage = Math.max(1, Math.ceil(matching.length / pageSize));
@@ -574,14 +670,20 @@ export function AccountsWorkspace({
         pageSize,
       };
     };
+    const loadSuppliers = suppliersLoadedRevision.current === revision
+      ? Promise.resolve(null)
+      : service.listSuppliers({ page: 1, pageSize: 200 }).then((supplierPage) => {
+          suppliersLoadedRevision.current = revision;
+          return supplierPage;
+        });
     void Promise.all([
       loadAccounts(),
-      service.listSuppliers({ page: 1, pageSize: 200 }),
+      loadSuppliers,
     ]).then(([accountPage, supplierPage]) => {
       if (!current || controller.signal.aborted) return;
       setAccounts(accountPage.items);
       setTotal(accountPage.total);
-      setSuppliers(supplierPage.items);
+      if (supplierPage !== null) setSuppliers(supplierPage.items);
     }).catch((reason: unknown) => {
       if (!current || controller.signal.aborted) return;
       setLoadError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed);
@@ -647,7 +749,18 @@ export function AccountsWorkspace({
     if (groupSelectAllRef.current !== null) {
       groupSelectAllRef.current.indeterminate = someGroupsSelected && !allGroupsSelected;
     }
-  }, [allGroupsSelected, someGroupsSelected]);
+  }, [allGroupsSelected, groupBulkActionsOpen, someGroupsSelected]);
+
+  useEffect(() => {
+    if (groupSearchOpen) {
+      groupSearchInputRef.current?.focus();
+      return;
+    }
+    if (restoreGroupSearchFocusRef.current) {
+      restoreGroupSearchFocusRef.current = false;
+      groupSearchTriggerRef.current?.focus();
+    }
+  }, [groupSearchOpen]);
 
   const selectedGroup = selectedKey !== ALL_ACCOUNTS && selectedKey !== UNGROUPED_ACCOUNTS
     ? groups.find((group) => group.id === selectedKey) ?? null
@@ -966,87 +1079,286 @@ export function AccountsWorkspace({
     }
   };
 
+  const accountTabActions = (
+    <>
+      <button type="button" className="ea-button" disabled={groupsState !== 'ready' || initRunning} onClick={openInitialization}>{messages.initializeGroups}</button>
+      <button
+        type="button"
+        className="ea-button"
+        aria-label={messages.createGroup}
+        title={messages.createGroup}
+        disabled={groupsState === 'loading'}
+        onClick={() => setGroupEditor(null)}
+      >
+        + {messages.createGroup}
+      </button>
+      <button
+        type="button"
+        className="ea-button is-primary"
+        disabled={groups.length === 0 || groupsState === 'loading' || suppliers.length === 0}
+        onClick={() => setEditor({ mode: 'create', account: null })}
+      >
+        + {messages.createAccount}
+      </button>
+    </>
+  );
+  const renderInlineActions = tabActionsHost === undefined || tabActionsHost === null;
+  const openGroupSearch = (): void => {
+    setGroupFilterOpen(false);
+    setGroupBulkActionsOpen(false);
+    setGroupSearchOpen(true);
+  };
+  const closeGroupSearch = (): void => {
+    restoreGroupSearchFocusRef.current = true;
+    setGroupQuery('');
+    setGroupSearchOpen(false);
+  };
+
   return (
     <div className="ea-accounts-workspace">
+      {tabActionsHost === undefined || tabActionsHost === null
+        ? null
+        : createPortal(accountTabActions, tabActionsHost)}
       <aside className="ea-panel ea-accounts-sidebar">
         <div className="ea-accounts-sidebar-head">
-          <strong>{messages.accountsPanelTitle}</strong>
-          <div className="ea-accounts-sidebar-actions">
-            <button type="button" className="ea-button ea-init-groups-button" disabled={groupsState !== 'ready' || initRunning} onClick={openInitialization}>{messages.initializeGroups}</button>
-            <button type="button" className="ea-icon-button" aria-label={messages.createGroup} title={messages.createGroup} disabled={groupsState === 'loading'} onClick={() => setGroupEditor(null)}>＋</button>
-          </div>
-        </div>
-        <label className="ea-search-field">
-          <input value={groupQuery} aria-label={messages.groupSearchTitle} placeholder={messages.groupSearchTitle} onChange={(event) => setGroupQuery(event.target.value)} />
-        </label>
-        <fieldset
-          className="ea-models-supplier-type-filter ea-account-group-status-filter"
-          aria-label={`${messages.accountsPanelTitle} ${messages.statusFilterLabel}`}
-        >
-          {([
-            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
-            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
-            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
-          ] as const).map((option) => (
-            <label
-              key={option.value}
-              className={`ea-models-supplier-type-option${groupStatusFilter === option.value ? ' is-selected' : ''}`}
+          {groupSearchOpen ? (
+            <div className="ea-account-group-search-row">
+              <label className="ea-account-group-search-field">
+                <GroupSearchGlyph />
+                <input
+                  ref={groupSearchInputRef}
+                  type="search"
+                  value={groupQuery}
+                  aria-label={messages.groupSearchTitle}
+                  placeholder={messages.groupSearchTitle}
+                  onChange={(event) => setGroupQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      closeGroupSearch();
+                    }
+                  }}
+                />
+              </label>
+              <button type="button" className="ea-account-group-search-cancel" onClick={closeGroupSearch}>
+                {messages.cancel}
+              </button>
+            </div>
+          ) : (
+            <>
+              <strong>{messages.accountsPanelTitle}</strong>
+              <div className="ea-accounts-sidebar-actions">
+                {renderInlineActions ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ea-button"
+                      disabled={groupsState !== 'ready' || initRunning}
+                      onClick={openInitialization}
+                    >
+                      {messages.initializeGroups}
+                    </button>
+                    <button
+                      type="button"
+                      className="ea-button"
+                      aria-label={messages.createGroup}
+                      title={messages.createGroup}
+                      disabled={groupsState === 'loading'}
+                      onClick={() => setGroupEditor(null)}
+                    >
+                      + {messages.createGroup}
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  ref={groupSearchTriggerRef}
+                  type="button"
+                  className="ea-icon-button ea-account-group-icon-button"
+                  aria-label={messages.groupSearchTitle}
+                  title={messages.groupSearchTitle}
+                  onClick={openGroupSearch}
+                >
+                  <GroupSearchGlyph />
+                </button>
+                <div className="ea-account-group-popover-host" ref={groupFilterRootRef}>
+            <button
+              ref={groupFilterTriggerRef}
+              type="button"
+              className={`ea-icon-button ea-account-group-icon-button${groupStatusFilter !== 'all' ? ' has-active' : ''}`}
+              aria-label={messages.groupFilterLabel}
+              title={messages.groupFilterLabel}
+              aria-haspopup="dialog"
+              aria-expanded={groupFilterOpen}
+              aria-controls={groupFilterOpen ? groupFilterPanelId : undefined}
+              onClick={() => {
+                setGroupBulkActionsOpen(false);
+                setGroupFilterOpen((current) => !current);
+              }}
             >
-              <input
-                type="radio"
-                name={groupStatusFilterName}
-                value={option.value}
-                aria-label={option.ariaLabel}
-                checked={groupStatusFilter === option.value}
-                disabled={groupsState === 'loading'}
-                onChange={() => {
-                  setGroupStatusFilter(option.value);
-                  setSelectedGroupIds(new Set());
-                }}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="ea-account-group-bulk-toolbar">
-          <label className="ea-account-group-select-all">
-            <input
-              ref={groupSelectAllRef}
-              type="checkbox"
-              aria-label={`${messages.accountsPanelTitle} ${messages.selectAllRows}`}
-              checked={allGroupsSelected}
-              disabled={groupsState !== 'ready' || filteredGroups.length === 0 || groupBulkBusy}
-              onChange={(event) => togglePageGroupSelection(event.currentTarget.checked)}
-            />
-            <span>{messages.selectAllRows}</span>
-          </label>
-          <button
-            type="button"
-            className="ea-button"
-            disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
-            onClick={() => void runGroupBulkStatus(filteredGroups, 'active')}
-          >
-            {messages.enableAll}
-          </button>
-          <button
-            type="button"
-            className="ea-button"
-            disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
-            onClick={() => void runGroupBulkStatus(filteredGroups, 'inactive')}
-          >
-            {messages.disableAll}
-          </button>
+              <GroupFilterGlyph />
+            </button>
+            {groupFilterOpen && groupFilterPopover.style !== null ? createPortal(
+              <div
+                ref={groupFilterPopover.panelRef}
+                id={groupFilterPanelId}
+                className="ea-account-group-popover"
+                style={groupFilterPopover.style}
+                role="dialog"
+                aria-label={messages.groupFilterLabel}
+              >
+                <fieldset
+                  className="ea-account-group-popover-fieldset"
+                  aria-label={`${messages.accountsPanelTitle} ${messages.statusFilterLabel}`}
+                >
+                  <legend>{messages.statusFilterLabel}</legend>
+                  {([
+                    { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+                    { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+                    { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+                  ] as const).map((option) => (
+                    <label
+                      key={option.value}
+                      className={`ea-account-group-filter-option${groupStatusFilter === option.value ? ' is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name={groupStatusFilterName}
+                        value={option.value}
+                        aria-label={option.ariaLabel}
+                        checked={groupStatusFilter === option.value}
+                        disabled={groupsState === 'loading'}
+                        onChange={() => {
+                          setGroupStatusFilter(option.value);
+                          setSelectedGroupIds(new Set());
+                        }}
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="ea-account-group-popover-actions">
+                  <button
+                    type="button"
+                    className="ea-button is-ghost ea-account-group-popover-reset"
+                    disabled={groupStatusFilter === 'all'}
+                    onClick={() => {
+                      setGroupStatusFilter('all');
+                      setSelectedGroupIds(new Set());
+                    }}
+                  >
+                    {messages.groupFilterReset}
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            ) : null}
+          </div>
+          <div className="ea-account-group-popover-host" ref={groupBulkRootRef}>
+            <button
+              ref={groupBulkTriggerRef}
+              type="button"
+              className={`ea-icon-button ea-account-group-icon-button${selectedGroups.length > 0 ? ' has-active' : ''}`}
+              aria-label={messages.groupBulkActionsLabel}
+              title={messages.groupBulkActionsLabel}
+              aria-haspopup="dialog"
+              aria-expanded={groupBulkActionsOpen}
+              aria-controls={groupBulkActionsOpen ? groupBulkPanelId : undefined}
+              onClick={() => {
+                setGroupFilterOpen(false);
+                setGroupBulkActionsOpen((current) => !current);
+              }}
+            >
+              <GroupBulkActionsGlyph />
+            </button>
+            {groupBulkActionsOpen && groupBulkPopover.style !== null ? createPortal(
+              <div
+                ref={groupBulkPopover.panelRef}
+                id={groupBulkPanelId}
+                className="ea-account-group-popover ea-account-group-bulk-popover"
+                style={groupBulkPopover.style}
+                role="dialog"
+                aria-label={messages.groupBulkActionsLabel}
+              >
+                <label className="ea-account-group-select-all">
+                  <input
+                    ref={groupSelectAllRef}
+                    type="checkbox"
+                    aria-label={`${messages.accountsPanelTitle} ${messages.selectAllRows}`}
+                    checked={allGroupsSelected}
+                    disabled={groupsState !== 'ready' || filteredGroups.length === 0 || groupBulkBusy}
+                    onChange={(event) => togglePageGroupSelection(event.currentTarget.checked)}
+                  />
+                  <span>{messages.selectAllRows}</span>
+                </label>
+                <div className="ea-account-group-popover-row ea-account-group-bulk-summary-row">
+                  <span className="ea-bulk-action-count">{format(messages.bulkSelectedCount, { count: selectedGroups.length })}</span>
+                  <button
+                    type="button"
+                    className="ea-button"
+                    disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
+                    onClick={() => {
+                      setGroupBulkActionsOpen(false);
+                      void runGroupBulkStatus(filteredGroups, 'active');
+                    }}
+                  >
+                    {messages.enableAll}
+                  </button>
+                  <button
+                    type="button"
+                    className="ea-button"
+                    disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
+                    onClick={() => {
+                      setGroupBulkActionsOpen(false);
+                      void runGroupBulkStatus(filteredGroups, 'inactive');
+                    }}
+                  >
+                    {messages.disableAll}
+                  </button>
+                </div>
+                <div className="ea-account-group-popover-divider" role="presentation" />
+                <div className="ea-account-group-popover-row">
+                  <button
+                    type="button"
+                    className="ea-button"
+                    disabled={groupBulkBusy || selectedGroups.length === 0}
+                    onClick={() => {
+                      setGroupBulkActionsOpen(false);
+                      void runGroupBulkStatus(selectedGroups, 'active');
+                    }}
+                  >
+                    {messages.bulkEnable}
+                  </button>
+                  <button
+                    type="button"
+                    className="ea-button"
+                    disabled={groupBulkBusy || selectedGroups.length === 0}
+                    onClick={() => {
+                      setGroupBulkActionsOpen(false);
+                      void runGroupBulkStatus(selectedGroups, 'inactive');
+                    }}
+                  >
+                    {messages.bulkDisable}
+                  </button>
+                  <button
+                    type="button"
+                    className="ea-button is-danger"
+                    disabled={groupBulkBusy || selectedGroups.length === 0}
+                    onClick={() => {
+                      setGroupBulkActionsOpen(false);
+                      setGroupBulkDeleteOpen(true);
+                    }}
+                  >
+                    {messages.bulkDelete}
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            ) : null}
+              </div>
+              </div>
+            </>
+          )}
         </div>
-        {filteredGroups.length > 0 ? (
-          <BulkActionBar
-            selectedCount={selectedGroups.length}
-            busy={groupBulkBusy}
-            messages={messages}
-            onEnable={() => void runGroupBulkStatus(selectedGroups, 'active')}
-            onDisable={() => void runGroupBulkStatus(selectedGroups, 'inactive')}
-            onDelete={() => setGroupBulkDeleteOpen(true)}
-          />
-        ) : null}
         <div className="ea-account-group-list">
           <button type="button" className={`ea-account-group-item${selectedKey === ALL_ACCOUNTS ? ' is-active' : ''}`} aria-pressed={selectedKey === ALL_ACCOUNTS} onClick={() => setSelectedKey(ALL_ACCOUNTS)}>
             <strong>{messages.allAccounts}</strong>
@@ -1098,7 +1410,7 @@ export function AccountsWorkspace({
         </div>
       </aside>
       <section className="ea-panel ea-accounts-main">
-        <div className="ea-accounts-toolbar">
+        <div className="ea-accounts-toolbar ea-models-single-row-toolbar">
           <form className="ea-accounts-search" onSubmit={(event) => { event.preventDefault(); setAppliedQuery(query); setPage(1); }}>
             <input value={query} aria-label={messages.accountSearchPlaceholder} placeholder={messages.accountSearchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
             <button type="submit" className="ea-button is-primary" aria-label={messages.search}>{messages.search}</button>
@@ -1131,24 +1443,17 @@ export function AccountsWorkspace({
             ))}
           </fieldset>
           <span className="ea-toolbar-spacer" />
-          <button
-            type="button"
-            className="ea-button"
-            disabled={loading || bulkBusy || visibleAccounts.length === 0}
-            onClick={() => void runAllStatus('active')}
-          >
-            {messages.enableAll}
-          </button>
-          <button
-            type="button"
-            className="ea-button"
-            disabled={loading || bulkBusy || visibleAccounts.length === 0}
-            onClick={() => void runAllStatus('inactive')}
-          >
-            {messages.disableAll}
-          </button>
           <button type="button" className="ea-button" disabled={loading} onClick={refreshAll}>{loading ? messages.loading : messages.refresh}</button>
-          <button type="button" className="ea-button is-primary" disabled={groups.length === 0 || groupsState === 'loading' || suppliers.length === 0} onClick={() => setEditor({ mode: 'create', account: null })}>+ {messages.createAccount}</button>
+          {renderInlineActions ? (
+            <button
+              type="button"
+              className="ea-button is-primary"
+              disabled={groups.length === 0 || groupsState === 'loading' || suppliers.length === 0}
+              onClick={() => setEditor({ mode: 'create', account: null })}
+            >
+              + {messages.createAccount}
+            </button>
+          ) : null}
         </div>
         <div className="ea-accounts-breadcrumb">
           <span>{messages.accountsPanelTitle}</span>
@@ -1161,6 +1466,8 @@ export function AccountsWorkspace({
             selectedCount={selectedAccounts.length}
             busy={bulkBusy}
             messages={messages}
+            onEnableAll={() => void runAllStatus('active')}
+            onDisableAll={() => void runAllStatus('inactive')}
             onEnable={() => void runBulkStatus(selectedAccounts, 'active')}
             onDisable={() => void runBulkStatus(selectedAccounts, 'inactive')}
             onDelete={() => setBulkDeleteOpen(true)}
@@ -1216,6 +1523,7 @@ export function AccountsWorkspace({
                         <strong>{account.accountName}</strong>
                         <small>{account.accountCode}</small>
                         {account.mockEnabled ? <span className="ea-account-mock-badge">{messages.mockBadge}</span> : null}
+                        {!account.billingEnabled ? <span className="ea-account-billing-off-badge">{messages.billingDisabledBadge}</span> : null}
                       </button>
                     </td>
                     <td><strong>{supplier?.displayName || supplier?.supplierName || account.supplierCode}</strong><small>{account.supplierCode}</small></td>
@@ -1264,6 +1572,7 @@ export function AccountsWorkspace({
           suppliers={suppliers}
           groups={groups}
           selectedGroupId={selectedGroup?.id ?? null}
+          {...(organizationId === undefined ? {} : { organizationId })}
           messages={messages}
           onClose={() => setEditor(null)}
           onSubmit={submitAccount}

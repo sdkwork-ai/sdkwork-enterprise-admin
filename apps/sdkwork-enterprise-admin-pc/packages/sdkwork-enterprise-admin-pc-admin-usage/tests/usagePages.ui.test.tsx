@@ -295,11 +295,12 @@ describe('usage analytics pages', () => {
     expect(screen.getByLabelText('Usage summary').textContent).toContain('2,000');
   });
 
-  it('switches the analytics detail dimension and reloads grouped totals', async () => {
+  it('switches the analytics detail dimension and reloads grouped totals without re-reading the summary', async () => {
     const listUsageByDimension = vi.fn(async (dimension: UsageDimension, _query: UsageQuery): Promise<UsageDimensionResult> => dimensionResult(dimension));
+    const retrieveSummary = vi.fn(async () => summary);
     render(
       <AdminAnalyticsDetailsPage
-        service={createService({ listUsageByDimension })}
+        service={createService({ listUsageByDimension, retrieveSummary })}
         locale={LOCALE}
       />,
     );
@@ -309,6 +310,7 @@ describe('usage analytics pages', () => {
 
     await waitFor(() => expect(listUsageByDimension).toHaveBeenCalledTimes(2));
     expect(listUsageByDimension.mock.calls[1]?.[0]).toBe('department');
+    expect(retrieveSummary).toHaveBeenCalledTimes(1);
     const table = await screen.findByRole('table', { name: 'Analytics details' });
     expect(within(table).getByText('Product')).toBeTruthy();
   });

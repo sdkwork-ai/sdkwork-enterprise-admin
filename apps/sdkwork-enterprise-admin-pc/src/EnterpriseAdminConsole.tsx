@@ -1,18 +1,21 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_CONSOLE_BRAND, EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  DEFAULT_CONSOLE_BRAND,
+  EnterpriseAdminApp,
+  type ConsolePageRenderContext,
+  type EnterpriseAdminAccount,
+} from '@sdkwork/enterprise-admin-pc-shell';
 import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
 import { isConsolePageAuthorized, mergeConsoleMenuVisibilityPolicies } from '@sdkwork/enterprise-admin-pc-core';
 import {
-  createEnterpriseAdminConsoleComposition,
-  localizeEnterpriseAdminRuntimeStatus,
-  type EnterpriseAdminConsoleComposition,
-} from './composition/enterpriseAdminRuntime';
-import { createEnterpriseAdminConsoleClients } from './composition/enterpriseAdminConsoleClients';
+  createConsoleServiceRegistry,
+  type ConsoleServiceRegistry,
+} from './composition/consoleServiceRegistry';
+import { localizeEnterpriseAdminRuntimeStatus } from './composition/runtimeStatus';
 import { readAppBrandIdentity } from './appbase/runtime';
 import type { EnterpriseAdminAuthComposition } from './composition/enterpriseAdminAuth';
-import { AuthStatus } from './auth/EnterpriseAdminAuthRoot';
-import { teamSubscriptionMessagesFor } from '@sdkwork/enterprise-admin-pc-admin-subscription';
+import { AuthStatus } from './components/AuthStatus';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 import { brandLogoUrl } from 'virtual:oem-branding';
@@ -45,8 +48,8 @@ const ORGANIZATION_REQUIRED_PAGES = [
   'session-management',
 ] as const;
 
-// Admin pages and their owning-module SDK graphs are code-split per route so the
-// console shell does not statically pull every module SDK into the first load.
+// Every admin route is its own dynamic import boundary. Only the active route's
+// page module, feature service module, and generated SDK chunks are fetched.
 const AdminWorkspacePage = lazy(() => import('@sdkwork/enterprise-admin-pc-console-personalization/page').then((module) => ({ default: module.AdminWorkspacePage })));
 const CommercePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-commerce').then((module) => ({ default: module.CommercePage })));
 const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/agents').then((module) => ({ default: module.AgentsPage })));
@@ -85,6 +88,72 @@ const AdminOrganizationUsagePage = lazy(() => import('@sdkwork/enterprise-admin-
 const AdminUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/page').then((module) => ({ default: module.AdminUsagePage })));
 const AdminUsageDetailsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/usage-details').then((module) => ({ default: module.AdminUsageDetailsPage })));
 
+type RouteBoundaryState<T> =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly value: T }
+  | { readonly status: 'error' };
+
+/**
+ * Route-scoped service boundary. It waits only for the active route's feature
+ * services and generated SDK client chunks, showing a localized loading state
+ * and a retryable error state instead of blocking the console shell on every
+ * admin module at once.
+ */
+function ConsoleRouteBoundary<T>({
+  children,
+  load,
+  loadKey,
+}: {
+  readonly children: (value: T) => ReactNode;
+  readonly load: () => Promise<T>;
+  readonly loadKey: string;
+}) {
+  const { locale } = useConsoleLocale();
+  const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<RouteBoundaryState<T>>({ status: 'loading' });
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
+    let active = true;
+    setState({ status: 'loading' });
+    void loadRef.current().then(
+      (value) => {
+        if (active) setState({ status: 'ready', value });
+      },
+      () => {
+        if (active) setState({ status: 'error' });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt, loadKey]);
+
+  if (state.status === 'loading') {
+    return (
+      <section className="ea-loading" role="status" aria-live="polite">
+        <span className="ea-spinner" aria-hidden="true" />
+        <div>
+          <strong>{messages.loading}</strong>
+        </div>
+      </section>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <AuthStatus
+        actionLabel={messages.retryLoad}
+        hint={messages.pageUnavailableHint}
+        message={messages.pageUnavailable}
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    );
+  }
+  return <>{children(state.value)}</>;
+}
+
 function EnterpriseAdminConsoleContent({
   account,
   auth,
@@ -98,9 +167,6 @@ function EnterpriseAdminConsoleContent({
   const loginScope: 'TENANT' | 'ORGANIZATION' = organizationId === null ? 'TENANT' : 'ORGANIZATION';
   const organizationName = account.organization?.name ?? null;
   const tenantId = account.tenantId ?? null;
-  const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const authorizationRefresh = useRef<Promise<unknown> | null>(null);
   const authorizationRefreshQueued = useRef(false);
   const refreshAuthorization = useCallback((): void => {
@@ -124,83 +190,41 @@ function EnterpriseAdminConsoleContent({
     });
     authorizationRefresh.current = request;
   }, [auth.authController]);
-  const preferences = useWorkspacePreferences(composition?.personalizationService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
-  const menuVisibility = useConsoleMenuVisibilityPolicy(composition?.menuVisibilityService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
-  // Role policy (IAM session, organizational intent) merges under the
-  // caller's personal presentation preference; role-hidden targets stay hard.
-  const effectiveMenuVisibilityPolicy = mergeConsoleMenuVisibilityPolicies(account.authorization.menuVisibility, menuVisibility.policy);
+
   // The authorization projection is rebuilt on every render (the scope array is
-  // fresh), so key the effect on a stable signature instead of the array
+  // fresh), so key the registry on a stable signature instead of the array
   // identity. A role grant/revoke changes the signature and rebuilds the
-  // composition so teamSeatCapabilities and the team subscription port can
-  // never stay stale until a full page reload.
+  // lazy service registry so cached services can never stay stale until a full
+  // page reload.
   const permissionScopesRef = useRef(account.authorization.permissionScopes);
   permissionScopesRef.current = account.authorization.permissionScopes;
   const authorizationSignature = `${account.authorization.revision}\u0000${[...account.authorization.permissionScopes].sort().join('\u0000')}`;
+  const registry = useMemo<ConsoleServiceRegistry | null>(
+    () => authRuntime === null
+      ? null
+      : createConsoleServiceRegistry({
+          authRuntime,
+          organizationId: organizationId ?? '0',
+          tenantId,
+          organizationName: organizationName ?? undefined,
+          permissionScopes: permissionScopesRef.current,
+        }),
+    // `authorizationSignature` captures the permission scopes included in the registry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [authRuntime, authorizationSignature, organizationId, organizationName, tenantId],
+  );
 
-  useEffect(() => {
-    let active = true;
-    setComposition(null);
-    setFailed(false);
-    if (authRuntime === null) {
-      setFailed(true);
-      return;
-    }
-    void createEnterpriseAdminConsoleClients(authRuntime, auth.messagingClient)
-      .then((clients) => {
-        if (active) {
-          setComposition(createEnterpriseAdminConsoleComposition(
-            clients,
-            auth.runtime,
-            organizationId ?? '0',
-            tenantId,
-            organizationName ?? undefined,
-            permissionScopesRef.current,
-          ));
-        }
-      })
-      .catch(() => {
-        if (active) setFailed(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, authorizationSignature, organizationId, organizationName, tenantId]);
+  const preferences = useWorkspacePreferences(registry?.personalizationService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
+  const menuVisibility = useConsoleMenuVisibilityPolicy(registry?.menuVisibilityService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
+  // Role policy (IAM session, organizational intent) merges under the
+  // caller's personal presentation preference; role-hidden targets stay hard.
+  const effectiveMenuVisibilityPolicy = mergeConsoleMenuVisibilityPolicies(account.authorization.menuVisibility, menuVisibility.policy);
 
   const authMessages = locale === 'zh-CN' ? authZhCn : authEnUs;
-  if (failed) {
-    return <AuthStatus
-      actionLabel={authMessages.retry}
-      hint={authMessages.unavailableHint}
-      message={authMessages.unavailable}
-      onRetry={() => setAttempt((current) => current + 1)}
-    />;
-  }
-  if (composition === null) {
-    return <AuthStatus message={authMessages.connecting} />;
+  if (registry === null) {
+    return <AuthStatus hint={authMessages.unavailableHint} message={authMessages.unavailable} />;
   }
 
-  const uploadPort = composition.uploadPort;
-  const modelsService = composition.modelsService;
-  const skillsService = composition.skillsService;
-  const pluginsService = composition.pluginsService;
-  const connectorsService = composition.connectorsService;
-  const agentsSessionService = composition.agentsSessionService;
-  const sessionManagementService = composition.sessionManagementService;
-  const promptsService = composition.promptsService;
-  const observabilityService = composition.observabilityService;
-  const overviewService = composition.overviewService;
-  const clientDownloadsService = composition.clientDownloadsService;
-  const applicationsService = composition.applicationsService;
-  const usageService = composition.usageService;
-  const expertsService = composition.expertsService;
-  const knowledgeService = composition.knowledgeService;
-  const memoryService = composition.memoryService;
-  const iamCommerceService = composition.iamCommerceService;
-  const commerceService = composition.commerceService;
-  const appCenterService = composition.appCenterService;
-  const paymentConfigService = composition.paymentConfigService;
-  const oauthAccountService = composition.oauthAccountService;
   const brandIdentity = readAppBrandIdentity();
   const brand = brandIdentity === undefined && brandLogoUrl === undefined
     ? undefined
@@ -209,16 +233,29 @@ function EnterpriseAdminConsoleContent({
         ...(brandIdentity?.brandNames === undefined ? {} : { brandNames: brandIdentity.brandNames }),
         ...(brandLogoUrl === undefined ? {} : { logoUrl: brandLogoUrl }),
       };
+  const scopeKey = `${authRuntime === null ? 'no-auth' : 'auth'}:${authorizationSignature}:${organizationId ?? ''}:${tenantId ?? ''}`;
+  const availability = registry.availability;
+
+  const withBoundary = <T,>(
+    context: ConsolePageRenderContext,
+    key: string,
+    load: () => Promise<T>,
+    render: (value: T, context: ConsolePageRenderContext) => ReactNode,
+  ): ReactNode => (
+    <ConsoleRouteBoundary key={`${scopeKey}:${key}`} loadKey={`${scopeKey}:${key}`} load={load}>
+      {(value) => render(value, context)}
+    </ConsoleRouteBoundary>
+  );
 
   return (
     <EnterpriseAdminApp
-      runtime={localizeEnterpriseAdminRuntimeStatus(composition.runtime, locale)}
-      uploadPort={uploadPort}
+      runtime={localizeEnterpriseAdminRuntimeStatus(auth.runtime, locale)}
+      uploadPort={null}
       account={account}
       preferences={preferences}
       {...(brand === undefined ? {} : { brand })}
-      consolePort={composition.consolePort}
-      organizationPort={composition.organizationPort}
+      consolePort={registry.consolePort}
+      organizationPort={registry.organizationPort}
       menuVisibilityPolicy={effectiveMenuVisibilityPolicy}
       menuVisibilityController={menuVisibility}
       {...(loginScope === 'TENANT' ? { organizationRequiredPages: ORGANIZATION_REQUIRED_PAGES } : {})}
@@ -234,10 +271,10 @@ function EnterpriseAdminConsoleContent({
             onNavigate={onNavigate}
           />
         ),
-        roles: ({ locale: pageLocale, navigationPages }) => (
+        roles: (context) => withBoundary(context, 'roles', () => registry.iamService(), (iamService, { locale: pageLocale, navigationPages }) => (
           <RolesPage
-            service={composition.iamService}
-            organizationPort={composition.organizationPort}
+            service={iamService}
+            organizationPort={registry.organizationPort}
             sessionOrganizationId={organizationId}
             sessionLoginScope={loginScope}
             locale={pageLocale}
@@ -248,203 +285,383 @@ function EnterpriseAdminConsoleContent({
             }}
             onAuthorizationChange={refreshAuthorization}
           />
+        )),
+        seats: (context) => withBoundary(
+          context,
+          'seats',
+          () => Promise.all([registry.subscriptionServices(), registry.seatConsumptionService()]),
+          ([subscription, seatConsumptionService], { locale: pageLocale, onNavigate }) => (
+            <TeamSubscriptionServiceBoundary available={subscription.teamSubscriptionService !== null} locale={pageLocale}>
+              <TeamSeatsPage
+                service={subscription.teamSubscriptionService!}
+                organizationPort={registry.organizationPort}
+                capabilities={subscription.teamSeatCapabilities}
+                locale={pageLocale}
+                onOpenSubscription={() => onNavigate('subscription')}
+                seatUsageReader={seatConsumptionService}
+                {...(seatConsumptionService === null ? {} : {
+                  renderSeatConsumption: (seat, displayName) => (
+                    <Suspense fallback={<p className="ea-muted">{authMessages.loading}</p>}>
+                      <SeatConsumptionPanel
+                        service={seatConsumptionService}
+                        target={{
+                          membershipSeatAssignmentId: seat.assignmentId,
+                          displayName,
+                          seatLabel: `#${seat.seatNo}`,
+                        }}
+                        locale={pageLocale}
+                      />
+                    </Suspense>
+                  ),
+                })}
+              />
+            </TeamSubscriptionServiceBoundary>
+          ),
         ),
-        seats: ({ locale: pageLocale, onNavigate }) => (
-          <TeamSubscriptionServiceBoundary available={composition.teamSubscriptionService !== null} locale={pageLocale}>
-            <TeamSeatsPage
-              service={composition.teamSubscriptionService!}
-              organizationPort={composition.organizationPort}
-              capabilities={composition.teamSeatCapabilities}
-              locale={pageLocale}
-              onOpenSubscription={() => onNavigate('subscription')}
-              seatUsageReader={composition.seatConsumptionService}
-              {...(composition.seatConsumptionService === null ? {} : {
-                renderSeatConsumption: (seat, displayName) => (
-                  <Suspense fallback={<p className="ea-muted">{teamSubscriptionMessagesFor(pageLocale).loading}</p>}>
-                    <SeatConsumptionPanel
-                      service={composition.seatConsumptionService!}
-                      target={{
-                        membershipSeatAssignmentId: seat.assignmentId,
-                        displayName,
-                        seatLabel: `#${seat.seatNo}`,
-                      }}
-                      locale={pageLocale}
-                    />
-                  </Suspense>
-                ),
-              })}
-            />
-          </TeamSubscriptionServiceBoundary>
-        ),
-        subscription: ({ locale: pageLocale }) => (
-          <TeamSubscriptionServiceBoundary available={composition.teamSubscriptionPort !== null} locale={pageLocale}>
+        subscription: (context) => withBoundary(context, 'subscription', () => registry.subscriptionServices(), (subscription, { locale: pageLocale }) => (
+          <TeamSubscriptionServiceBoundary available={subscription.teamSubscriptionPort !== null} locale={pageLocale}>
             <TeamSubscriptionPage
-              couponRedemptionService={composition.teamSubscriptionCommerce?.couponRedemption ?? null}
-              port={composition.teamSubscriptionPort!}
-              seatCapabilities={composition.teamSeatCapabilities}
-              pointsRechargeService={composition.teamSubscriptionCommerce?.pointsRecharge ?? null}
-              readPointsBalance={composition.readTeamSubscriptionPointsBalance}
+              couponRedemptionService={subscription.teamSubscriptionCommerce?.couponRedemption ?? null}
+              port={subscription.teamSubscriptionPort!}
+              seatCapabilities={subscription.teamSeatCapabilities}
+              pointsRechargeService={subscription.teamSubscriptionCommerce?.pointsRecharge ?? null}
+              readPointsBalance={subscription.readTeamSubscriptionPointsBalance}
               locale={pageLocale}
             />
           </TeamSubscriptionServiceBoundary>
-        ),
-        playbooks: ({ locale: pageLocale }) => (
-          <PlaybooksPage service={composition.automationsService} locale={pageLocale} />
-        ),
-        ...(knowledgeService === null ? {} : {
-          'knowledge-bases': ({ locale: pageLocale }) => <KnowledgeBasesPage service={knowledgeService} locale={pageLocale} />,
-        }),
-        ...(memoryService === null ? {} : {
-          memories: ({ locale: pageLocale, route, onOpenMemory, onNavigate }) => (
-            route.memoryId === undefined || route.memorySpaceId === undefined
-              ? <MemoriesPage service={memoryService} locale={pageLocale} onOpenMemory={onOpenMemory} />
-              : <MemoryDetailPage
-                  service={memoryService}
+        )),
+        playbooks: (context) => withBoundary(context, 'playbooks', () => registry.automationsService(), (automationsService, { locale: pageLocale }) => (
+          <PlaybooksPage service={automationsService} locale={pageLocale} />
+        )),
+        ...(availability.knowledge ? {
+          'knowledge-bases': (context) => withBoundary(context, 'knowledge-bases', () => registry.knowledgeService(), (knowledgeService, { locale: pageLocale }) => (
+            knowledgeService === null
+              ? null
+              : (
+                <KnowledgeBasesPage
+                  service={knowledgeService}
+                  memberDirectory={registry.knowledgeMemberDirectory}
                   locale={pageLocale}
-                  spaceId={route.memorySpaceId}
-                  memoryId={route.memoryId}
-                  onBack={() => onNavigate('memories')}
                 />
+              )
+          )),
+        } : {}),
+        ...(availability.memory ? {
+          memories: (context) => withBoundary(context, 'memories', () => registry.memoryService(), (memoryService, { locale: pageLocale, route, onOpenMemory, onNavigate }) => (
+            memoryService === null
+              ? null
+              : route.memoryId === undefined || route.memorySpaceId === undefined
+                ? <MemoriesPage service={memoryService} locale={pageLocale} onOpenMemory={onOpenMemory} />
+                : <MemoryDetailPage
+                    service={memoryService}
+                    locale={pageLocale}
+                    spaceId={route.memorySpaceId}
+                    memoryId={route.memoryId}
+                    onBack={() => onNavigate('memories')}
+                  />
+          )),
+        } : {}),
+        agents: (context) => {
+          const editor = context.route.agentId !== undefined;
+          return withBoundary(
+            context,
+            `agents:${editor ? context.route.agentId ?? '' : 'list'}`,
+            async () => {
+              const [bundle, roleOptionsPort, uploadPort] = await Promise.all([
+                registry.agentsBundle(),
+                registry.roleOptionsPort(),
+                registry.uploadPort(),
+              ]);
+              return { bundle, roleOptionsPort, uploadPort };
+            },
+            ({ bundle, roleOptionsPort, uploadPort }, { locale: pageLocale, route, onOpenAgent, onNavigate }) => (
+              route.agentId === undefined
+                ? <AgentsPage
+                    service={bundle.agentsService}
+                    locale={pageLocale}
+                    roleOptionsPort={roleOptionsPort}
+                    {...(uploadPort === null ? {} : { uploadPort })}
+                    onOpenEditor={onOpenAgent}
+                  />
+                : <AgentEditorPage
+                    service={bundle.agentsService}
+                    agentId={route.agentId}
+                    locale={pageLocale}
+                    roleOptionsPort={roleOptionsPort}
+                    catalogs={registry.agentEditorCatalogs}
+                    {...(uploadPort === null ? {} : { uploadPort })}
+                    onBack={() => onNavigate('agents')}
+                  />
+            ),
+          );
+        },
+        ...(availability.overview ? {
+          overview: (context) => withBoundary(context, 'overview', () => registry.overviewService(), (overviewService, { locale: pageLocale, onNavigate }) => (
+            overviewService === null
+              ? null
+              : <AdminOverviewPage service={overviewService} locale={pageLocale} onNavigate={onNavigate} />
+          )),
+        } : {}),
+        ...(availability.appstore ? {
+          'client-downloads': (context) => withBoundary(context, 'client-downloads', () => registry.appstoreServices(), ({ clientDownloadsService }, { locale: pageLocale }) => (
+            clientDownloadsService === null
+              ? null
+              : <AdminClientDownloadsPage service={clientDownloadsService} locale={pageLocale} />
+          )),
+          apps: (context) => withBoundary(
+            context,
+            'apps',
+            async () => {
+              const [appstore, roleOptionsPort] = await Promise.all([registry.appstoreServices(), registry.roleOptionsPort()]);
+              return { ...appstore, roleOptionsPort };
+            },
+            ({ applicationsService, roleOptionsPort }, { locale: pageLocale }) => (
+              applicationsService === null
+                ? null
+                : (
+                  <AdminApplicationsPage
+                    service={applicationsService}
+                    locale={pageLocale}
+                    roleOptionsPort={roleOptionsPort}
+                  />
+                )
+            ),
           ),
-        }),
-        agents: ({ locale: pageLocale, route, onOpenAgent, onNavigate }) => (
-          route.agentId === undefined
-            ? <AgentsPage
-                service={composition.agentsService}
-                locale={pageLocale}
-                roleOptionsPort={composition.roleOptionsPort}
-                {...(uploadPort === null ? {} : { uploadPort })}
-                onOpenEditor={onOpenAgent}
-              />
-            : <AgentEditorPage
-                service={composition.agentsService}
-                agentId={route.agentId}
-                locale={pageLocale}
-                roleOptionsPort={composition.roleOptionsPort}
-                catalogs={composition.agentEditorCatalogs}
-                {...(uploadPort === null ? {} : { uploadPort })}
-                onBack={() => onNavigate('agents')}
-              />
-        ),
-        ...(overviewService === null ? {} : {
-          overview: ({ locale: pageLocale, onNavigate }) => (
-            <AdminOverviewPage service={overviewService} locale={pageLocale} onNavigate={onNavigate} />
-          ),
-        }),
-        ...(clientDownloadsService === null ? {} : {
-          'client-downloads': ({ locale: pageLocale }) => (
-            <AdminClientDownloadsPage service={clientDownloadsService} locale={pageLocale} />
-          ),
-        }),
-        ...(applicationsService === null ? {} : {
-          'apps': ({ locale: pageLocale }) => (
-            <AdminApplicationsPage
-              service={applicationsService}
-              locale={pageLocale}
-              roleOptionsPort={composition.roleOptionsPort}
-            />
-          ),
-        }),
-        ...(modelsService === null ? {} : {
-          models: ({ locale: pageLocale }) => (
-            <AdminModelsPage
-              service={modelsService}
-              groupsService={composition.modelGroupsService ?? undefined}
-              locale={pageLocale}
-              {...(organizationId === null ? {} : { organizationId })}
-            />
-          ),
-        }),        ...(skillsService === null ? {} : {
-          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} {...(uploadPort === null ? {} : { uploadPort })} />,
-        }),
-        ...(pluginsService === null ? {} : {
-          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} {...(uploadPort === null ? {} : { uploadPort })} />,
-        }),
-        ...(connectorsService === null ? {} : {
-          connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
-        }),
-        ...(agentsSessionService === null ? {} : {
-          'conversation-logs': ({ locale: pageLocale }) => <ConversationLogsPage service={agentsSessionService} locale={pageLocale} />,
-        }),
-        ...(sessionManagementService === null ? {} : {
-          'session-management': ({ locale: pageLocale }) => (
-            <SessionManagementPage
-              service={sessionManagementService}
-              organizationPort={composition.organizationPort}
-              locale={pageLocale}
-            />
-          ),
-        }),
-        ...(promptsService === null ? {} : {
-          instructions: ({ locale: pageLocale }) => <AdminInstructionsPage service={promptsService} locale={pageLocale} />,
-        }),
-        ...(observabilityService === null ? {} : {
-          observability: ({ locale: pageLocale }) => <AdminObservabilityPage service={observabilityService} locale={pageLocale} />,
-        }),
-        ...(iamCommerceService === null ? {} : {
-          orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} />,
-          'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
-        }),
-        ...(commerceService === null ? {} : {
-          commerce: ({ locale: pageLocale }) => <CommercePage service={commerceService} locale={pageLocale} />,
-        }),
-        ...(paymentConfigService === null ? {} : {
-          'payment-config': ({ locale: pageLocale }) => (
-            <AdminPaymentConfigPage service={paymentConfigService} locale={pageLocale} />
-          ),
-        }),
-        ...(appCenterService === null ? {} : {
-          'app-center': ({ locale: pageLocale, onNavigate }) => (
-            <AdminAppCenterPage
-              service={appCenterService}
-              locale={pageLocale}
-              onOpenPaymentConfig={() => onNavigate('payment-config')}
-            />
-          ),
-        }),
-        ...(oauthAccountService === null ? {} : {
-          'oauth-official-accounts': ({ locale: pageLocale }) => (
-            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="official_account" />
-          ),
-          'oauth-mini-program-accounts': ({ locale: pageLocale }) => (
-            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="mini_program" />
-          ),
-        }),
-        'admin-logs': ({ locale: pageLocale }) => (
-          <AuditLogsPage service={composition.iamService} locale={pageLocale} />
-        ),
-        ...(expertsService === null ? {} : {
-          experts: ({ locale: pageLocale, route, onNavigate, onOpenExpert }) => (
-            <>
-              <AdminExpertsPage
-                service={expertsService}
-                locale={pageLocale}
-                roleOptionsPort={composition.roleOptionsPort}
-                onOpenExpertEditor={onOpenExpert}
-                {...(uploadPort === null ? {} : { uploadPort })}
-              />
-              {route.agentId === undefined ? null : (
-                <ExpertEditorPage
-                  service={expertsService}
-                  agentId={route.agentId}
+        } : {}),
+        ...(availability.models ? {
+          models: (context) => withBoundary(context, 'models', () => registry.modelsServices(), ({ modelsService, modelGroupsService }, { locale: pageLocale }) => (
+            modelsService === null
+              ? null
+              : (
+                <AdminModelsPage
+                  service={modelsService}
+                  groupsService={modelGroupsService ?? undefined}
                   locale={pageLocale}
-                  roleOptionsPort={composition.roleOptionsPort}
-                  catalogs={composition.agentEditorCatalogs}
-                  {...(uploadPort === null ? {} : { uploadPort })}
-                  onBack={() => onNavigate('experts')}
+                  {...(organizationId === null ? {} : { organizationId })}
                 />
-              )}
-            </>
+              )
+          )),
+        } : {}),
+        ...(availability.skills ? {
+          skills: (context) => withBoundary(
+            context,
+            'skills',
+            async () => {
+              const [skillsService, roleOptionsPort, drivePickerPort, uploadPort] = await Promise.all([
+                registry.skillsService(),
+                registry.roleOptionsPort(),
+                registry.drivePickerPort(),
+                registry.uploadPort(),
+              ]);
+              return { skillsService, roleOptionsPort, drivePickerPort, uploadPort };
+            },
+            ({ skillsService, roleOptionsPort, drivePickerPort, uploadPort }, { locale: pageLocale }) => (
+              skillsService === null
+                ? null
+                : (
+                  <AdminSkillsPage
+                    service={skillsService}
+                    locale={pageLocale}
+                    roleOptionsPort={roleOptionsPort}
+                    {...(drivePickerPort === null ? {} : { drivePickerPort })}
+                    {...(uploadPort === null ? {} : { uploadPort })}
+                  />
+                )
+            ),
           ),
-        }),
-        ...(usageService === null ? {} : {
-          'member-usage': ({ locale: pageLocale }) => <AdminUsagePage service={usageService} locale={pageLocale} />,
-          'organization-usage': ({ locale: pageLocale }) => <AdminOrganizationUsagePage service={usageService} locale={pageLocale} />,
-          'application-usage': ({ locale: pageLocale }) => <AdminApplicationUsagePage service={usageService} locale={pageLocale} />,
-          'usage-details': ({ locale: pageLocale }) => <AdminUsageDetailsPage service={usageService} locale={pageLocale} />,
-          analytics: ({ locale: pageLocale }) => <AdminAnalyticsPage service={usageService} locale={pageLocale} />,
-          'analytics-details': ({ locale: pageLocale }) => <AdminAnalyticsDetailsPage service={usageService} locale={pageLocale} />,
-        }),
+        } : {}),
+        ...(availability.plugins ? {
+          plugins: (context) => withBoundary(
+            context,
+            'plugins',
+            async () => {
+              const [pluginsService, roleOptionsPort, drivePickerPort, uploadPort] = await Promise.all([
+                registry.pluginsService(),
+                registry.roleOptionsPort(),
+                registry.drivePickerPort(),
+                registry.uploadPort(),
+              ]);
+              return { pluginsService, roleOptionsPort, drivePickerPort, uploadPort };
+            },
+            ({ pluginsService, roleOptionsPort, drivePickerPort, uploadPort }, { locale: pageLocale }) => (
+              pluginsService === null
+                ? null
+                : (
+                  <AdminPluginsPage
+                    service={pluginsService}
+                    locale={pageLocale}
+                    roleOptionsPort={roleOptionsPort}
+                    {...(drivePickerPort === null ? {} : { drivePickerPort })}
+                    {...(uploadPort === null ? {} : { uploadPort })}
+                  />
+                )
+            ),
+          ),
+        } : {}),
+        ...(availability.connectors ? {
+          connectors: (context) => withBoundary(
+            context,
+            'connectors',
+            async () => {
+              const [connectorsService, roleOptionsPort] = await Promise.all([registry.connectorsService(), registry.roleOptionsPort()]);
+              return { connectorsService, roleOptionsPort };
+            },
+            ({ connectorsService, roleOptionsPort }, { locale: pageLocale }) => (
+              connectorsService === null
+                ? null
+                : <AdminConnectorsPage service={connectorsService} locale={pageLocale} roleOptionsPort={roleOptionsPort} />
+            ),
+          ),
+        } : {}),
+        ...(availability.agents ? {
+          'conversation-logs': (context) => withBoundary(context, 'conversation-logs', () => registry.agentsSessionService(), (agentsSessionService, { locale: pageLocale }) => (
+            agentsSessionService === null
+              ? null
+              : <ConversationLogsPage service={agentsSessionService} locale={pageLocale} />
+          )),
+          'session-management': (context) => withBoundary(context, 'session-management', () => registry.sessionManagementService(), (sessionManagementService, { locale: pageLocale }) => (
+            sessionManagementService === null
+              ? null
+              : (
+                <SessionManagementPage
+                  service={sessionManagementService}
+                  organizationPort={registry.organizationPort}
+                  locale={pageLocale}
+                />
+              )
+          )),
+        } : {}),
+        ...(availability.prompts ? {
+          instructions: (context) => withBoundary(context, 'instructions', () => registry.promptsService(), (promptsService, { locale: pageLocale }) => (
+            promptsService === null
+              ? null
+              : <AdminInstructionsPage service={promptsService} locale={pageLocale} />
+          )),
+        } : {}),
+        ...(availability.observability ? {
+          observability: (context) => withBoundary(context, 'observability', () => registry.observabilityService(), (observabilityService, { locale: pageLocale }) => (
+            observabilityService === null
+              ? null
+              : <AdminObservabilityPage service={observabilityService} locale={pageLocale} />
+          )),
+        } : {}),
+        ...(availability.iamCommerce ? {
+          orders: (context) => withBoundary(context, 'orders', () => registry.iamCommerceService(), (iamCommerceService, { locale: pageLocale }) => (
+            iamCommerceService === null
+              ? null
+              : <OrdersPage service={iamCommerceService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} />
+          )),
+          'open-platform': (context) => withBoundary(context, 'open-platform', () => registry.iamCommerceService(), (iamCommerceService, { locale: pageLocale }) => (
+            iamCommerceService === null
+              ? null
+              : <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />
+          )),
+        } : {}),
+        ...(availability.commerce ? {
+          commerce: (context) => withBoundary(context, 'commerce', () => registry.commerceService(), (commerceService, { locale: pageLocale }) => (
+            commerceService === null
+              ? null
+              : <CommercePage service={commerceService} locale={pageLocale} />
+          )),
+        } : {}),
+        ...(availability.paymentConfig ? {
+          'payment-config': (context) => withBoundary(context, 'payment-config', () => registry.paymentConfigService(), (paymentConfigService, { locale: pageLocale }) => (
+            paymentConfigService === null
+              ? null
+              : <AdminPaymentConfigPage service={paymentConfigService} locale={pageLocale} />
+          )),
+        } : {}),
+        ...(availability.appCenter ? {
+          'app-center': (context) => withBoundary(context, 'app-center', () => registry.appCenterService(), (appCenterService, { locale: pageLocale, onNavigate }) => (
+            appCenterService === null
+              ? null
+              : (
+                <AdminAppCenterPage
+                  service={appCenterService}
+                  locale={pageLocale}
+                  onOpenPaymentConfig={() => onNavigate('payment-config')}
+                />
+              )
+          )),
+        } : {}),
+        ...(availability.oauthAccounts ? {
+          'oauth-official-accounts': (context) => withBoundary(context, 'oauth-official-accounts', () => registry.oauthAccountService(), (oauthAccountService, { locale: pageLocale }) => (
+            oauthAccountService === null
+              ? null
+              : <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="official_account" />
+          )),
+          'oauth-mini-program-accounts': (context) => withBoundary(context, 'oauth-mini-program-accounts', () => registry.oauthAccountService(), (oauthAccountService, { locale: pageLocale }) => (
+            oauthAccountService === null
+              ? null
+              : <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="mini_program" />
+          )),
+        } : {}),
+        'admin-logs': (context) => withBoundary(context, 'admin-logs', () => registry.iamService(), (iamService, { locale: pageLocale }) => (
+          <AuditLogsPage service={iamService} locale={pageLocale} />
+        )),
+        ...(availability.experts ? {
+          experts: (context) => {
+            const editor = context.route.agentId !== undefined;
+            return withBoundary(
+              context,
+              `experts:${editor ? context.route.agentId ?? '' : 'list'}`,
+              async () => {
+                const [expertsService, roleOptionsPort, uploadPort] = await Promise.all([
+                  registry.expertsService(),
+                  registry.roleOptionsPort(),
+                  registry.uploadPort(),
+                ]);
+                return { expertsService, roleOptionsPort, uploadPort };
+              },
+              ({ expertsService, roleOptionsPort, uploadPort }, { locale: pageLocale, route, onNavigate, onOpenExpert }) => (
+                expertsService === null
+                  ? null
+                  : (
+                    <>
+                      <AdminExpertsPage
+                        service={expertsService}
+                        locale={pageLocale}
+                        roleOptionsPort={roleOptionsPort}
+                        onOpenExpertEditor={onOpenExpert}
+                        {...(uploadPort === null ? {} : { uploadPort })}
+                      />
+                      {route.agentId === undefined ? null : (
+                        <ExpertEditorPage
+                          service={expertsService}
+                          agentId={route.agentId}
+                          locale={pageLocale}
+                          roleOptionsPort={roleOptionsPort}
+                          catalogs={registry.agentEditorCatalogs}
+                          {...(uploadPort === null ? {} : { uploadPort })}
+                          onBack={() => onNavigate('experts')}
+                        />
+                      )}
+                    </>
+                  )
+              ),
+            );
+          },
+        } : {}),
+        ...(availability.usage ? {
+          'member-usage': (context) => withBoundary(context, 'member-usage', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminUsagePage service={usageService} locale={pageLocale} />
+          )),
+          'organization-usage': (context) => withBoundary(context, 'organization-usage', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminOrganizationUsagePage service={usageService} locale={pageLocale} />
+          )),
+          'application-usage': (context) => withBoundary(context, 'application-usage', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminApplicationUsagePage service={usageService} locale={pageLocale} />
+          )),
+          'usage-details': (context) => withBoundary(context, 'usage-details', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminUsageDetailsPage service={usageService} locale={pageLocale} />
+          )),
+          analytics: (context) => withBoundary(context, 'analytics', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminAnalyticsPage service={usageService} locale={pageLocale} />
+          )),
+          'analytics-details': (context) => withBoundary(context, 'analytics-details', () => registry.usageService(), (usageService, { locale: pageLocale }) => (
+            usageService === null ? null : <AdminAnalyticsDetailsPage service={usageService} locale={pageLocale} />
+          )),
+        } : {}),
       }}
     />
   );
@@ -467,11 +684,12 @@ function TeamSubscriptionServiceBoundary({
   if (available) {
     return <>{children}</>;
   }
-  const messages = teamSubscriptionMessagesFor(locale);
+  const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
   return (
     <div className="ea-page-stack ea-fill-page">
       <div className="ea-message is-error" role="alert">
-        <strong>{messages.loadFailed}</strong>
+        <strong>{messages.pageUnavailable}</strong>
+        <p>{messages.pageUnavailableHint}</p>
       </div>
     </div>
   );

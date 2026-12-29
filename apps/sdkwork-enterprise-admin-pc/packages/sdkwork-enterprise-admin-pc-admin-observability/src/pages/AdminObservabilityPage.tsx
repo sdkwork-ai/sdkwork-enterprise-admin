@@ -392,6 +392,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     setMethod('');
     setStatusClass('');
     setKeyword('');
+    setDebouncedKeyword('');
     setSort(null);
     setPage(1);
   };
@@ -544,7 +545,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
               onChange={(event) => setKeyword(event.target.value)}
             />
             {keyword === '' ? null : (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button>
             )}
           </label>
           <span className="ea-toolbar-spacer" />
@@ -648,7 +649,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
                       <TableState
                         title={messages.classFilteredEmpty}
                         description={messages.classFilteredEmptyHint}
-                        action={<button className="ea-button" type="button" onClick={() => setStatusClass('')}>{messages.resetFilters}</button>}
+                        action={<button className="ea-button" type="button" onClick={() => { setStatusClass(''); setPage(1); }}>{messages.resetFilters}</button>}
                       />
                     ) : hasFilters ? (
                       <TableState

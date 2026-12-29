@@ -220,7 +220,7 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
     ? formatNumber(overview.members.value)
     : null;
   const seatsValue = overview !== null && overview.seats !== null
-    ? `${formatNumber(overview.seats.active)} / ${formatNumber(overview.seats.total)}`
+    ? `${formatNumber(overview.seats.used)} / ${formatNumber(overview.seats.total)}`
     : null;
   const agentsValue = overview !== null ? formatNumber(overview.agents.total) : null;
   const auditValue = overview !== null ? formatNumber(overview.auditActivity.value) : null;
@@ -268,7 +268,7 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
   ];
 
   const seatUsagePercent = overview?.seats !== null && overview?.seats !== undefined && overview.seats.total > 0
-    ? Math.min(100, Math.round((overview.seats.active / overview.seats.total) * 100))
+    ? Math.min(100, Math.round((overview.seats.used / overview.seats.total) * 100))
     : null;
 
   const activeTrends = trendsCache[trendGranularity] ?? null;
@@ -1076,6 +1076,7 @@ function sourceLabel(source: EnterpriseAdminOverviewSource, messages: OverviewMe
     'iam.organizations.retrieve': messages.sourceOrganizations,
     'iam.organizationMemberships.roster.list': messages.sourceRoster,
     'iam.enterpriseSeats.list': messages.sourceSeats,
+    'membership.teamSeatOverview.retrieve': messages.sourceTeamSeats,
     'iam.enterpriseOrders.list': messages.sourceOrders,
     'ai.agents.list': messages.sourceAgents,
     'ai.agents.summary.retrieve': messages.sourceAgents,

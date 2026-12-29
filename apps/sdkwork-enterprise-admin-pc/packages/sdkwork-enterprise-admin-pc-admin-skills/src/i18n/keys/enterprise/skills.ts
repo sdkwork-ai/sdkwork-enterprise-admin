@@ -331,6 +331,13 @@ export interface SkillsMessages {
   readonly visibilityFailed: string;
   readonly bulkEnablePackages: string;
   readonly bulkDisablePackages: string;
+  readonly bulkSelectedCount: string;
+  readonly bulkEnableSelected: string;
+  readonly bulkDisableSelected: string;
+  readonly bulkSelectedResult: string;
+  readonly bulkPartialFailure: string;
+  readonly selectAllRows: string;
+  readonly selectRow: string;
   readonly bulkConfirmTitle: string;
   readonly bulkConfirmPackagesHint: string;
   readonly bulkResult: string;

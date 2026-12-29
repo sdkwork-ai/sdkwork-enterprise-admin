@@ -245,6 +245,22 @@ describe('agents management page', () => {
     expect(await screen.findByText('1 enabled · 0 failed')).toBeTruthy();
   });
 
+  it('renders bulk actions in the selection bar and updates selected agents', async () => {
+    const service = makeService();
+    const { container } = render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+    const bar = container.querySelector('.ea-bulk-selection-bar') as HTMLElement;
+    const toolbar = container.querySelector('.ea-table-toolbar') as HTMLElement;
+    expect(within(bar).getByText('0 selected')).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Enable all' })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: 'Enable all' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Enterprise assistant' }));
+    expect(within(bar).getByText('1 selected')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Disable selected' }));
+    await waitFor(() => expect(service.setStatus).toHaveBeenCalledWith('agent-one', 'disabled', '1'));
+  });
+
   it('saves the catalog visibility policy through the service', async () => {
     const service = makeService();
     render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);

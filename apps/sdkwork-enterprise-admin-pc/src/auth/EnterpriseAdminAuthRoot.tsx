@@ -1,19 +1,12 @@
-import { Fragment, useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { Moon, ServerCog, Sun } from 'lucide-react';
 import {
-  SDKWORK_AUTH_I18N_CATALOG,
   SdkworkAuthGate,
-  SdkworkAuthOAuthCallbackPage,
-  SdkworkAuthPage,
-  mergeSdkworkAuthClassNames,
   useSdkworkAuthControllerState,
-  type SdkworkAuthAppearanceConfig,
   type SdkworkAuthController,
-  type SdkworkAuthHeaderSlotProps,
+  type SdkworkAuthControllerState,
   type SdkworkAuthUser,
 } from '@sdkwork/auth-pc-react';
-import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react';
 import { resolveSessionLoginScope, resolveSessionOrganizationId } from '@sdkwork/auth-runtime-pc-react';
 import {
   normalizeConsoleMenuVisibilityPolicy,
@@ -22,65 +15,17 @@ import {
 import type { OrganizationReader } from '../composition/authOrganization';
 import {
   useConsoleLocale,
-  useConsoleThemeContext,
   type ConsoleLocale,
 } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import type { EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
+import { AuthStatus } from '../components/AuthStatus';
 import { authEnUs } from '../i18n/en-US/enterprise/app/auth';
 import { authZhCn } from '../i18n/zh-CN/enterprise/app/auth';
-import { brandLogoUrl } from 'virtual:oem-branding';
 
-const AUTH_APPEARANCE: SdkworkAuthAppearanceConfig = {
-  asidePanelClassName: 'ea-auth-aside',
-  contentContainerClassName: 'ea-auth-content',
-  headerClassName: 'ea-auth-header',
-  pageClassName: 'ea-auth-page',
-  shellClassName: 'ea-auth-shell',
-  slots: { Header: AuthHeader },
-  theme: {
-    asideCardBackgroundColor: 'var(--ea-surface)',
-    asideCardBorderColor: 'var(--ea-line)',
-    asideIconWellBackgroundColor: 'var(--ea-accent-soft)',
-    asideIconWellColor: 'var(--ea-accent)',
-    asidePanelBackgroundColor: 'var(--ea-sidebar)',
-    asidePanelBorderColor: 'var(--ea-line)',
-    asidePanelColor: 'var(--ea-text)',
-    badgeBackgroundColor: 'var(--ea-accent-soft)',
-    badgeTextColor: 'var(--ea-accent)',
-    callbackBackgroundColor: 'var(--ea-bg)',
-    callbackTextColor: 'var(--ea-text)',
-    contentBackgroundColor: 'var(--ea-surface)',
-    contentBorderColor: 'var(--ea-line)',
-    contentTextColor: 'var(--ea-text)',
-    descriptionColor: 'var(--ea-muted)',
-    dividerColor: 'var(--ea-line)',
-    fieldBackgroundColor: 'var(--ea-surface-soft)',
-    fieldBorderColor: 'var(--ea-line-strong)',
-    fieldPlaceholderColor: 'var(--ea-muted)',
-    fieldTextColor: 'var(--ea-text)',
-    formMutedTextColor: 'var(--ea-muted)',
-    iconMutedColor: 'var(--ea-muted)',
-    labelColor: 'var(--ea-text-secondary)',
-    oauthProviderCardActionColor: 'var(--ea-accent)',
-    oauthProviderCardBackgroundColor: 'var(--ea-surface-soft)',
-    oauthProviderCardBorderColor: 'var(--ea-line)',
-    oauthProviderCardHintColor: 'var(--ea-muted)',
-    oauthProviderCardIconBackgroundColor: 'var(--ea-accent-soft)',
-    oauthProviderCardIconColor: 'var(--ea-accent)',
-    oauthProviderCardTitleColor: 'var(--ea-text)',
-    pageBackgroundColor: 'var(--ea-bg)',
-    qrFrameBackgroundColor: 'var(--ea-surface)',
-    qrFrameBorderColor: 'var(--ea-line)',
-    shellBackgroundColor: 'var(--ea-surface)',
-    shellBorderColor: 'var(--ea-line)',
-    tabActiveBackgroundColor: 'var(--ea-surface)',
-    tabActiveTextColor: 'var(--ea-text)',
-    tabBackgroundColor: 'transparent',
-    tabInactiveTextColor: 'var(--ea-muted)',
-    titleColor: 'var(--ea-text)',
-    validationMessageColor: 'var(--ea-error)',
-  },
-};
+// The sign-in / callback page graph (forms, OAuth grid, QR panel, Appbase auth
+// UI) is fetched only when an unauthenticated `/auth/*` route actually renders.
+const EnterpriseAdminAuthPage = lazy(() => import('./EnterpriseAdminAuthPage').then((module) => ({ default: module.EnterpriseAdminAuthPage })));
+const EnterpriseAdminOAuthCallbackRoute = lazy(() => import('./EnterpriseAdminAuthPage').then((module) => ({ default: module.EnterpriseAdminOAuthCallbackRoute })));
 
 const AUTH_PROFILE_REQUESTS = new WeakMap<SdkworkAuthController, {
   key: string;
@@ -106,6 +51,13 @@ export function EnterpriseAdminAuthRoot({
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'connecting' | 'ready' | 'unavailable'>('connecting');
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
+  // Route-aware auth gates may re-render on navigation; the session guard must
+  // perform one authoritative bootstrap per controller and share concurrent
+  // calls instead of issuing a current-session request per route render.
+  const gateController = useMemo(
+    () => createSingleFlightBootstrappedAuthController(controller),
+    [controller],
+  );
 
   useEffect(() => {
     let active = true;
@@ -132,92 +84,69 @@ export function EnterpriseAdminAuthRoot({
     );
   }
 
-  const commonProps = {
-    appearance: AUTH_APPEARANCE,
-    basePath: '/auth',
-    controller,
-    homePath: '/overview',
-    // This B-end console is operated by enterprise accounts. The preference
-    // only chooses the initial selection among channels the server allows; a
-    // server-disabled or unavailable enterprise channel never gets forced on.
-    runtimeConfig: {
-      defaultAccountType: 'enterprise' as const,
-      requiredLoginScope: 'ORGANIZATION' as const,
-    },
-    // Account-scope policy is read from IAM runtime metadata by the auth
-    // controller. The console must not pin a static channel set: the server
-    // policy is authoritative for every served runtime application anchor.
-  };
-
   return (
-    <SdkworkI18nProvider catalogs={[SDKWORK_AUTH_I18N_CATALOG]} locale={locale}>
-      <Routes>
-        <Route path="/auth/oauth/callback/*" element={
-          <>
-            <AuthThemeToggle className="ea-auth-callback-theme-toggle" locale={locale} />
-            <SdkworkAuthOAuthCallbackPage {...commonProps} />
-          </>
-        } />
-        <Route path="/auth/*" element={
-          <SdkworkAuthGate
-            authBasePath="/auth"
-            controller={controller}
-            fallback={<AuthStatus message={messages.connecting} />}
-            homePath="/overview"
-            protectedPrefixes={[]}
-            renderAuthRoutes={<SdkworkAuthPage {...commonProps} />}
-          >
-            {null}
-          </SdkworkAuthGate>
-        } />
-        <Route path="*" element={
-          <SdkworkAuthGate
-            authBasePath="/auth"
-            controller={controller}
-            fallback={<AuthStatus message={messages.connecting} />}
-            homePath="/overview"
-            protectedPrefixes={['/']}
-          >
-            <AuthenticatedConsole controller={controller} getOrganization={getOrganization}>{(account) => children(account)}</AuthenticatedConsole>
-          </SdkworkAuthGate>
-        } />
-      </Routes>
-    </SdkworkI18nProvider>
+    <Routes>
+      <Route path="/auth/oauth/callback/*" element={
+        <Suspense fallback={<AuthStatus message={messages.connecting} />}>
+          <EnterpriseAdminOAuthCallbackRoute controller={gateController} />
+        </Suspense>
+      } />
+      <Route path="/auth/*" element={
+        <SdkworkAuthGate
+          authBasePath="/auth"
+          controller={gateController}
+          fallback={<AuthStatus message={messages.connecting} />}
+          homePath="/overview"
+          protectedPrefixes={[]}
+          renderAuthRoutes={
+            <Suspense fallback={<AuthStatus message={messages.connecting} />}>
+              <EnterpriseAdminAuthPage controller={gateController} />
+            </Suspense>
+          }
+        >
+          {null}
+        </SdkworkAuthGate>
+      } />
+      <Route path="*" element={
+        <SdkworkAuthGate
+          authBasePath="/auth"
+          controller={gateController}
+          fallback={<AuthStatus message={messages.connecting} />}
+          homePath="/overview"
+          protectedPrefixes={['/']}
+        >
+          <AuthenticatedConsole controller={controller} getOrganization={getOrganization}>{(account) => children(account)}</AuthenticatedConsole>
+        </SdkworkAuthGate>
+      } />
+    </Routes>
   );
 }
 
-export function AuthStatus({
-  actionLabel,
-  hint,
-  message,
-  onRetry,
-  onSecondaryAction,
-  secondaryActionLabel,
-}: {
-  readonly actionLabel?: string;
-  readonly hint?: string;
-  readonly message: string;
-  readonly onRetry?: () => void;
-  readonly onSecondaryAction?: () => void;
-  readonly secondaryActionLabel?: string;
-}) {
-  const hasActions = Boolean((actionLabel && onRetry) || (secondaryActionLabel && onSecondaryAction));
-  return (
-    <main className="ea-auth-status" role={hasActions ? 'alert' : 'status'}>
-      <strong>{message}</strong>
-      {hint ? <p>{hint}</p> : null}
-      {hasActions ? (
-        <div className="ea-auth-status-actions">
-          {actionLabel && onRetry ? <button type="button" onClick={onRetry}>{actionLabel}</button> : null}
-          {secondaryActionLabel && onSecondaryAction ? (
-            <button className="ea-auth-status-secondary" type="button" onClick={onSecondaryAction}>
-              {secondaryActionLabel}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </main>
-  );
+function createSingleFlightBootstrappedAuthController(
+  controller: SdkworkAuthController,
+): SdkworkAuthController {
+  let pending: Promise<SdkworkAuthControllerState> | null = null;
+  return {
+    ...controller,
+    bootstrap(): Promise<SdkworkAuthControllerState> {
+      if (pending !== null) {
+        return pending;
+      }
+      const current = controller.getState();
+      if (current.isBootstrapped) {
+        return Promise.resolve(current);
+      }
+      const request = controller.bootstrap();
+      pending = request;
+      const clear = (): void => {
+        if (pending === request) {
+          pending = null;
+        }
+      };
+      void request.then(clear, clear);
+      return request;
+    },
+  };
 }
 
 function AuthenticatedConsole({
@@ -365,43 +294,4 @@ function resolveAvatarUrl(avatar: SdkworkAuthUser['avatar']): string | undefined
   } catch {
     return undefined;
   }
-}
-
-function AuthHeader({ badge, className, description, style, title }: SdkworkAuthHeaderSlotProps) {
-  const { locale } = useConsoleLocale();
-  const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
-  // Federated auth packages resolve a separate csstype version.
-  return (
-    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style as CSSProperties}>
-      <div className="ea-auth-brand-row">
-        <div className="ea-auth-brand">
-          {brandLogoUrl
-            ? <img className="ea-auth-brand-mark ea-auth-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" />
-            : <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>}
-          <strong>{messages.title}</strong>
-        </div>
-        <AuthThemeToggle locale={locale} />
-      </div>
-      {badge}
-      {title}
-      {description}
-    </header>
-  );
-}
-
-function AuthThemeToggle({ className, locale }: { readonly className?: string; readonly locale: ConsoleLocale }) {
-  const theme = useConsoleThemeContext();
-  const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
-  const label = theme.resolvedMode === 'light' ? messages.switchToDark : messages.switchToLight;
-  return (
-    <button
-      aria-label={label}
-      className={mergeSdkworkAuthClassNames('ea-auth-theme-toggle', className)}
-      onClick={theme.toggleTheme}
-      title={label}
-      type="button"
-    >
-      {theme.resolvedMode === 'light' ? <Moon aria-hidden="true" size={17} /> : <Sun aria-hidden="true" size={17} />}
-    </button>
-  );
 }

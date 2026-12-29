@@ -441,6 +441,7 @@ export function createMpSessionService(input: {
 }): MpSessionService {
   let current: MpSession | undefined;
   let pendingChallenge: MpLoginContextSelectionChallenge | undefined;
+  let accountScopePolicyRequest: Promise<MpAccountScopePolicy | undefined> | null = null;
 
   function applyApplicationToken(): void {
     input.tokenManager.clearTokens();
@@ -519,10 +520,22 @@ export function createMpSessionService(input: {
   applyApplicationToken();
 
   return {
-    async getAccountScopePolicy() {
-      return resolveMpAccountScopePolicyFromRuntimeMetadata(
-        await input.client.system.iam.runtime.retrieve(),
-      );
+    getAccountScopePolicy() {
+      if (accountScopePolicyRequest !== null) {
+        return accountScopePolicyRequest;
+      }
+      const request = Promise.resolve()
+        .then(async () => resolveMpAccountScopePolicyFromRuntimeMetadata(
+          await input.client.system.iam.runtime.retrieve(),
+        ));
+      accountScopePolicyRequest = request;
+      const clear = (): void => {
+        if (accountScopePolicyRequest === request) {
+          accountScopePolicyRequest = null;
+        }
+      };
+      void request.then(clear, clear);
+      return request;
     },
     getContext: () => current?.context,
     isAuthenticated: () => current !== undefined,

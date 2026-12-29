@@ -15,6 +15,12 @@ It implements matrix row 1 (`overview`) of
 - Compose the professional operations sections through optional structural
   console-service ports (wired by the composition root from the owning packages,
   never imported here):
+  - Enterprise team seats — `membership.teamSeatOverview.retrieve` through the
+    console team subscription service (`seatsPurchased` / `seatsUsed` /
+    `organizationSeatsAvailable`). This is the same organization-scoped Token Plan
+    seat source the `seats` page consumes, so seat totals render without an IAM
+    application enterprise order. The legacy IAM `enterpriseSeats.list` path
+    stays available only when the membership seat port is not wired.
   - AI token usage/cost — usage service over `ai.agents.usage.summary.retrieve`
     (reused from the analytics snapshot summary when available); time-bucket
     usage trends aggregate one bounded `ai.agents.usage.records.list` window
@@ -66,6 +72,7 @@ import { AdminOverviewPage } from '@sdkwork/enterprise-admin-pc-admin-overview/p
 const apis: EnterpriseAdminOverviewApis = {
   organization: iamBackendClient.iam.organizations,
   members: iamBackendClient.iam.organizationMemberships.roster,
+  seatOverview: teamSubscriptionService,
   seats: iamBackendClient.iam.enterpriseSeats,
   grants: iamBackendClient.iam.enterpriseGrants,
   publisherOrders: iamBackendClient.iam.publisherEnterpriseOrders,
@@ -101,9 +108,12 @@ Notes:
 
 - `members` accepts either the roster projection or a `{ list }` slice of
   `iam.organizationMemberships`; only the server-reported `pageInfo.totalItems` is used.
-- Seat totals need `tenantId` and an enterprise order: the injected `orderId` wins,
-  otherwise the first active grant/publisher order reported by the server is used.
-  Without any resolvable order the metric is reported as unavailable instead of guessed.
+- When the membership `seatOverview` port is wired, seat totals come from
+  `membership.teamSeatOverview.retrieve` and need no IAM enterprise order. The legacy
+  IAM `seats` path is used only without that port: it needs `tenantId` and an
+  enterprise order (the injected `orderId` wins, otherwise the first active
+  grant/publisher order reported by the server is used). Without any resolvable
+  order the metric is reported as unavailable instead of guessed.
   The legacy application-scoped order summary still needs `applicationId` when injected.
 - `tenantId` may be a function so a re-login inside the same composition is honored on the next
   load.

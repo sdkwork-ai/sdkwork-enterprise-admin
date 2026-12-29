@@ -85,6 +85,8 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const detailTitleId = useId();
   const [tab, setTab] = useState<Tab>('orders');
   const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -111,6 +113,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [detail, setDetail] = useState<CommerceOrderDetail | null>(null);
   const [events, setEvents] = useState<CommercePage<OrderEvent> | null>(null);
   const [detailState, setDetailState] = useState<LoadState | null>(null);
+  const [detailRevision, setDetailRevision] = useState(0);
   const [eventsState, setEventsState] = useState<LoadState | null>(null);
   const [eventsPage, setEventsPage] = useState(1);
   const [eventsPageSize, setEventsPageSize] = useState(PAGE_SIZE);
@@ -118,16 +121,33 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const request = useRef(0);
   const detailRequest = useRef(0);
   const eventsRequest = useRef(0);
+  const listLoadedKey = useRef('');
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
+    const loadKey = `${tab}:${appliedKeyword}:${page}:${pageSize}:${status}:${revision}`;
+    if (listLoadedKey.current === loadKey) {
+      setState({ status: 'ready' });
+      return;
+    }
     const current = ++request.current;
     setState({ status: 'loading' });
     const query: CommerceQuery = {
       page, pageSize,
       // Order refund list has no q parameter; the service ignores keyword only
       // for this tab rather than sending an undeclared query key.
-      ...(tab !== 'refundRequests' && keyword.trim() ? { q: keyword.trim() } : {}),
+      ...(tab !== 'refundRequests' && appliedKeyword ? { q: appliedKeyword } : {}),
       ...(status ? { status } : {}),
     };
     const operation = tab === 'orders' ? service.listOrders(query)
@@ -144,16 +164,16 @@ export function CommercePage({ service, locale }: CommercePageProps) {
       else if (tab === 'refundRequests') setRefundRequests(result as CommercePage<OrderRefundRequest>);
       else if (tab === 'memberships') setSubscriptions(result as CommercePage<AdminTeamSubscriptionItem>);
       else setCampaigns(result as CommercePage<PromotionCampaign>);
+      listLoadedKey.current = loadKey;
       setState({ status: 'ready' });
     }).catch((reason: unknown) => {
       if (current === request.current) setState({ status: 'error', reason });
     });
-  }, [keyword, page, pageSize, revision, service, status, tab]);
+  }, [appliedKeyword, page, pageSize, revision, service, status, tab]);
 
   useEffect(() => {
     const current = ++detailRequest.current;
     setDetail(null);
-    setEventsPage(1);
     if (selected === null) { setDetailState(null); return; }
     setDetailState({ status: 'loading' });
     void service.retrieveOrder(selected.orderId).then((result) => {
@@ -161,7 +181,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     }).catch((reason: unknown) => {
       if (current === detailRequest.current) setDetailState({ status: 'error', reason });
     });
-  }, [selected, service]);
+  }, [detailRevision, selected, service]);
 
   useEffect(() => {
     const current = ++eventsRequest.current;
@@ -208,6 +228,10 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     setReview(null);
     setPlansOpen(false);
     setOffersOpen(false);
+  };
+  const selectOrder = (order: OrderSummary): void => {
+    setSelected(order);
+    setEventsPage(1);
   };
   const availableTabs: readonly Tab[] = [
     'orders', 'attempts', 'refunds', 'refundRequests',
@@ -265,7 +289,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         <div className="ea-table-toolbar">
           {tab === 'refundRequests'
             ? <span className="ea-muted">{messages.assetQuantity}</span>
-            : <label className="ea-search-field"><input value={keyword} aria-label={searchLabel} placeholder={searchLabel} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} /></label>}
+            : <label className="ea-search-field"><input value={keyword} aria-label={searchLabel} placeholder={searchLabel} onChange={(event) => setKeyword(event.target.value)} /></label>}
           <label className="ea-select-field">{messages.status}<select aria-label={messages.status} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">{messages.allStatuses}</option>{STATUSES[tab].map((value) => <option key={value} value={value}>{tab === 'orders' ? localizeOrderStatus(value, undefined, messages) : tab === 'memberships' ? teamSubscriptionStatusPresentation(value, messages).label : tab === 'promotions' ? promotionCampaignStatusPresentation(value, messages).label : tab === 'refundRequests' ? formatOrderRefundStatus(value, messages) : value}</option>)}</select></label>
           <span className="ea-toolbar-spacer" />
           {tab === 'promotions' ? <button className="ea-button is-primary" type="button" onClick={() => setCampaignDialog({ campaign: null })}>+ {messages.createCampaign}</button> : null}
@@ -276,7 +300,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         {state.status === 'error' ? <div className="ea-table-state"><div className="ea-message is-error" role="alert"><strong>{failureCode === 'VALIDATION_FAILED' ? messages.validation : failureCode === 'INVALID_RESPONSE' ? messages.invalid : messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div></div> : null}
         {state.status === 'ready' && currentPage?.items.length === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
         {state.status === 'ready' && currentPage !== null && currentPage.items.length > 0 ? <>
-          {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={setSelected} /> : null}
+          {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={selectOrder} /> : null}
           {tab === 'attempts' ? <AttemptTable rows={attempts?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refunds' ? <RefundTable rows={refunds?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => setReview({ request, action })} /> : null}
@@ -304,7 +328,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
       /> : null}
       {selected !== null ? <OrderDetailDialog titleId={detailTitleId} title={messages.detail} orderSn={selected.orderSn} closeLabel={messages.close} onClose={() => setSelected(null)}>
         {detailState?.status === 'loading' ? <p role="status">{messages.loading}</p> : null}
-        {detailState?.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={() => setSelected({ ...selected })}>{messages.retry}</button></div> : null}
+        {detailState?.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={() => setDetailRevision((value) => value + 1)}>{messages.retry}</button></div> : null}
         {detail !== null ? <>
           <dl className="ea-seat-consumption-metrics"><div><dt>{messages.amount}</dt><dd>{formatMoney(detail.totalAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.paid}</dt><dd>{formatMoney(detail.paidAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.status}</dt><dd>{localizeOrderStatus(detail.status, detail.statusName, messages)}</dd></div><div><dt>{messages.refundStatus}</dt><dd>{localizeOrderRefundStatus(detail.refundStatus, messages)}</dd></div><div><dt>{messages.outTradeNo}</dt><dd>{detail.outTradeNo ?? '—'}</dd></div><div><dt>{messages.transactionId}</dt><dd>{detail.transactionId ?? '—'}</dd></div></dl>
           {detail.refundStatus === 'reconciliation_required' ? <div className="ea-message is-warning" role="alert"><p>{messages.refundReconciliationNotice}</p></div> : null}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import './clientDownloads.css';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { useCursorPaging } from '../hooks/useCursorPaging.ts';
 import {
   clientDownloadsMessagesFor,
   type ClientDownloadsLocale,
@@ -398,6 +398,7 @@ function ClientDownloadsHero({ messages }: { readonly messages: ClientDownloadsM
 export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloadsPageProps) {
   const messages = clientDownloadsMessagesFor(locale);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [adminVisited, setAdminVisited] = useState(false);
   const baseId = useId();
   const adminTitleId = `${baseId}-admin-title`;
   const adminBodyId = `${baseId}-admin-body`;
@@ -419,13 +420,18 @@ export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloa
             type="button"
             aria-expanded={showAdmin}
             aria-controls={adminBodyId}
-            onClick={() => { setShowAdmin((value) => !value); }}
+            onClick={() => {
+              setShowAdmin((value) => {
+                if (!value) setAdminVisited(true);
+                return !value;
+              });
+            }}
           >
             {showAdmin ? messages.hideAdminTools : messages.showAdminTools}
           </button>
         </div>
         <div id={adminBodyId} hidden={!showAdmin} className="ea-client-downloads-admin-body">
-          {showAdmin ? (
+          {adminVisited ? (
             <>
               <ClientReleasesPanel service={service} locale={locale} messages={messages} />
               <MarketDistributionPanel service={service} locale={locale} messages={messages} />
@@ -1060,9 +1066,12 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
   const [platformInput, setPlatformInput] = useState('');
   const [listingInput, setListingInput] = useState('');
   const [channelInput, setChannelInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [platform, setPlatform] = useState('');
+  const [listingId, setListingId] = useState('');
+  const [channelId, setChannelId] = useState('');
+  const appliedFiltersRef = useRef({ query: '', platform: '', listingId: '', channelId: '' });
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null]);
-  const [cursorIndex, setCursorIndex] = useState(0);
   const [result, setResult] = useState<ClientReleaseRecordPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -1070,16 +1079,33 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
   const [selected, setSelected] = useState<ClientReleaseRecord | null>(null);
   const listRequest = useRef(0);
   const baseId = useId();
-  const query = useDebouncedValue(queryInput.trim());
-  const platform = useDebouncedValue(platformInput.trim());
-  const listingId = useDebouncedValue(listingInput.trim());
-  const channelId = useDebouncedValue(channelInput.trim());
-  const cursor = cursors[cursorIndex] ?? null;
+  const paging = useCursorPaging(`${channelId}\u0000${listingId}\u0000${pageSize}\u0000${platform}\u0000${query}\u0000${statusFilter}`);
+  const cursor = paging.cursor;
+  const cursorIndex = paging.index;
 
   useEffect(() => {
-    setCursors([null]);
-    setCursorIndex(0);
-  }, [channelId, listingId, pageSize, platform, query, statusFilter]);
+    const timer = window.setTimeout(() => {
+      const next = {
+        query: queryInput.trim(),
+        platform: platformInput.trim(),
+        listingId: listingInput.trim(),
+        channelId: channelInput.trim(),
+      };
+      const previous = appliedFiltersRef.current;
+      if (
+        next.query === previous.query
+        && next.platform === previous.platform
+        && next.listingId === previous.listingId
+        && next.channelId === previous.channelId
+      ) return;
+      appliedFiltersRef.current = next;
+      setQuery(next.query);
+      setPlatform(next.platform);
+      setListingId(next.listingId);
+      setChannelId(next.channelId);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [channelInput, listingInput, platformInput, queryInput]);
 
   useEffect(() => {
     const request = ++listRequest.current;
@@ -1108,23 +1134,25 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
   }, []);
 
   const resetFilters = (): void => {
+    appliedFiltersRef.current = { query: '', platform: '', listingId: '', channelId: '' };
     setQueryInput('');
     setStatusFilter('all');
     setPlatformInput('');
     setListingInput('');
     setChannelInput('');
+    setQuery('');
+    setPlatform('');
+    setListingId('');
+    setChannelId('');
     setPageSize(DEFAULT_PAGE_SIZE);
   };
 
   const goToNextPage = (): void => {
-    const nextCursor = result?.pageInfo.nextCursor ?? null;
-    if (nextCursor === null) return;
-    setCursors((list) => [...list.slice(0, cursorIndex + 1), nextCursor]);
-    setCursorIndex((index) => index + 1);
+    paging.goNext(result?.pageInfo.nextCursor ?? null);
   };
 
   const goToPreviousPage = (): void => {
-    setCursorIndex((index) => Math.max(0, index - 1));
+    paging.goPrevious();
   };
 
   const items = result?.items ?? [];
@@ -1324,8 +1352,6 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
   const [channelIdInput, setChannelIdInput] = useState('');
   const [marketStatus, setMarketStatus] = useState<MarketStatusFilter>('all');
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null]);
-  const [cursorIndex, setCursorIndex] = useState(0);
   const [result, setResult] = useState<ClientReleasePage | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -1336,14 +1362,27 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
   const listRequest = useRef(0);
   const baseId = useId();
   const detailTitleId = `${baseId}-release-detail-title`;
-  const releaseIdFilter = useDebouncedValue(releaseIdInput.trim());
-  const channelIdFilter = useDebouncedValue(channelIdInput.trim());
-  const cursor = cursors[cursorIndex] ?? null;
+  const [releaseIdFilter, setReleaseIdFilter] = useState('');
+  const [channelIdFilter, setChannelIdFilter] = useState('');
+  const appliedFiltersRef = useRef({ releaseId: '', channelId: '' });
+  const paging = useCursorPaging(`${channelIdFilter}\u0000${marketStatus}\u0000${pageSize}\u0000${releaseIdFilter}`);
+  const cursor = paging.cursor;
+  const cursorIndex = paging.index;
 
   useEffect(() => {
-    setCursors([null]);
-    setCursorIndex(0);
-  }, [channelIdFilter, marketStatus, pageSize, releaseIdFilter]);
+    const timer = window.setTimeout(() => {
+      const next = {
+        releaseId: releaseIdInput.trim(),
+        channelId: channelIdInput.trim(),
+      };
+      const previous = appliedFiltersRef.current;
+      if (next.releaseId === previous.releaseId && next.channelId === previous.channelId) return;
+      appliedFiltersRef.current = next;
+      setReleaseIdFilter(next.releaseId);
+      setChannelIdFilter(next.channelId);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [channelIdInput, releaseIdInput]);
 
   useEffect(() => {
     const request = ++listRequest.current;
@@ -1396,21 +1435,21 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
   }, []);
 
   const resetFilters = (): void => {
+    appliedFiltersRef.current = { releaseId: '', channelId: '' };
     setReleaseIdInput('');
     setChannelIdInput('');
+    setReleaseIdFilter('');
+    setChannelIdFilter('');
     setMarketStatus('all');
     setPageSize(DEFAULT_PAGE_SIZE);
   };
 
   const goToNextPage = (): void => {
-    const nextCursor = result?.pageInfo.nextCursor ?? null;
-    if (nextCursor === null) return;
-    setCursors((list) => [...list.slice(0, cursorIndex + 1), nextCursor]);
-    setCursorIndex((index) => index + 1);
+    paging.goNext(result?.pageInfo.nextCursor ?? null);
   };
 
   const goToPreviousPage = (): void => {
-    setCursorIndex((index) => Math.max(0, index - 1));
+    paging.goPrevious();
   };
 
   const items = result?.items ?? [];

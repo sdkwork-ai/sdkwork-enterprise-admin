@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { OrganizationDepartment, OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type { SeatsMessages } from '../i18n.ts';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { useDialogFocus } from '../hooks/useDialogFocus.ts';
 import { formatSeatMessage } from '../seatView.ts';
 
@@ -42,7 +41,8 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
   const [departmentError, setDepartmentError] = useState(false);
   const [departmentId, setDepartmentId] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [page, setPage] = useState(1);
   const [members, setMembers] = useState<readonly OrganizationMember[]>([]);
   const [total, setTotal] = useState(0);
@@ -63,12 +63,23 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
   }, [organizationPort]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     let current = true;
     const request = ++revisionRef.current;
     setLoading(true);
     setLoadError(false);
     void organizationPort.listMembers({
-      departmentId, includeDescendants: true, keyword: debouncedKeyword, status: 'all', page, pageSize: PAGE_SIZE,
+      departmentId, includeDescendants: true, keyword: appliedKeyword, status: 'all', page, pageSize: PAGE_SIZE,
     }).then((next) => {
       if (!current || request !== revisionRef.current) return;
       setMembers(next.items); setTotal(next.total);
@@ -76,7 +87,7 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
       if (current && request === revisionRef.current) { setMembers([]); setTotal(0); setLoadError(true); }
     }).finally(() => { if (current && request === revisionRef.current) setLoading(false); });
     return () => { current = false; };
-  }, [debouncedKeyword, departmentId, organizationPort, page, revision]);
+  }, [appliedKeyword, departmentId, organizationPort, page, revision]);
 
   const selectDepartment = (departmentId: string | null): void => {
     setDepartmentId(departmentId);
@@ -129,7 +140,7 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
             {seatName ? <div className="ea-seat-bar"><strong>{seatName}</strong>{remaining !== undefined ? <span>{formatSeatMessage(messages.remainingSeats, { count: remaining })}</span> : null}</div> : null}
             {promptLabel ? <p className="ea-seat-picker-prompt">{promptLabel}</p> : null}
             {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
-            <label className="ea-search-field ea-seat-picker-search"><input ref={searchRef} value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} placeholder={messages.searchMembers} aria-label={messages.searchMembers} /></label>
+            <label className="ea-search-field ea-seat-picker-search"><input ref={searchRef} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.searchMembers} aria-label={messages.searchMembers} /></label>
             {blockedHere.length > 0 ? <p className="ea-seat-blocked-hint" role="status">{messages.blacklistBlockedHint}</p> : null}
             <div className="ea-seat-picker-columns">
               <section className="ea-seat-department-tree" aria-label={messages.policyDepartment}>

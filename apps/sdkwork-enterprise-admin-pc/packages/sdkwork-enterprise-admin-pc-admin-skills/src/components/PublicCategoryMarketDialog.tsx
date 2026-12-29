@@ -45,6 +45,8 @@ export function PublicCategoryMarketDialog({
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<EnterprisePublicMarketCategoriesPage | null>(null);
@@ -59,13 +61,24 @@ export function PublicCategoryMarketDialog({
   describeErrorRef.current = describeError;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
     service.listPublicMarketCategories({
       page,
       pageSize: PAGE_SIZE,
-      ...(keyword.trim().length > 0 ? { keyword: keyword.trim() } : {}),
+      ...(appliedKeyword.length > 0 ? { keyword: appliedKeyword } : {}),
       signal: controller.signal,
     })
       .then((loaded) => {
@@ -81,7 +94,7 @@ export function PublicCategoryMarketDialog({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [service, page, keyword, revision]);
+  }, [service, page, appliedKeyword, revision]);
 
   const items = result?.items ?? [];
   const pageIds = items.map((category) => category.id);
@@ -169,10 +182,20 @@ export function PublicCategoryMarketDialog({
                 disabled={busy}
                 placeholder={messages.search}
                 aria-label={messages.search}
-                onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+                onChange={(event) => { setKeyword(event.target.value); }}
               />
               {keyword ? (
-                <button type="button" aria-label={messages.resetFilters} disabled={busy} onClick={() => { setKeyword(''); setPage(1); }}>×</button>
+                <button
+                  type="button"
+                  aria-label={messages.resetFilters}
+                  disabled={busy}
+                  onClick={() => {
+                    appliedKeywordRef.current = '';
+                    setKeyword('');
+                    setAppliedKeyword('');
+                    setPage(1);
+                  }}
+                >×</button>
               ) : null}
             </label>
             {importError !== null ? <div className="ea-message is-error" role="alert"><p>{importError}</p></div> : null}
@@ -215,8 +238,8 @@ export function PublicCategoryMarketDialog({
                     <tr>
                       <td colSpan={columnCount}>
                         <div className="ea-table-state">
-                          <strong>{keyword.trim().length > 0 ? messages.noResults : messages.publicCategoryEmpty}</strong>
-                          {keyword.trim().length === 0 ? <p>{messages.publicCategoryEmptyHint}</p> : null}
+                          <strong>{appliedKeyword.length > 0 ? messages.noResults : messages.publicCategoryEmpty}</strong>
+                          {appliedKeyword.length === 0 ? <p>{messages.publicCategoryEmptyHint}</p> : null}
                         </div>
                       </td>
                     </tr>

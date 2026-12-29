@@ -1703,6 +1703,23 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Updated 3 records (disabled → active)')).toBeTruthy();
   });
 
+  it('renders bulk actions in the selection bar and updates selected skills', async () => {
+    const { service, updatePackageStatus } = createService();
+    const { container } = render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    const bar = container.querySelector('.ea-bulk-selection-bar') as HTMLElement;
+    const toolbar = container.querySelector('.ea-table-toolbar') as HTMLElement;
+    expect(within(bar).getByText('0 selected')).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Enable all disabled skills' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Disable all active skills' })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: 'Enable all disabled skills' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workflow assistant' }));
+    expect(within(bar).getByText('1 selected')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Disable selected' }));
+    await waitFor(() => expect(updatePackageStatus).toHaveBeenCalledWith('package-1', 'disabled'));
+  });
+
   it('offers categories for filtering without a category manager in the list toolbar', async () => {
     const { service, listPackages } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);

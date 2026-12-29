@@ -399,10 +399,9 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         wechatText: mpMessage("enterprise.admin.mp.login.wechat"),
       },
       onLoad(this: MpPageInstance) {
+        // onShow always follows onLoad; the account-scope policy is loaded
+        // there once so opening the login page does not read it twice.
         render(this);
-        if (resolvedRoute.id === LOGIN_ROUTE_ID) {
-          void loadAccountScopePolicy(this, runtime);
-        }
       },
       onShow(this: MpPageInstance) {
         render(this);

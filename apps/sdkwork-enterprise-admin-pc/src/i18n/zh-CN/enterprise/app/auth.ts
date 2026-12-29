@@ -1,6 +1,10 @@
 export const authZhCn = {
   title: '企业管理',
   connecting: '正在恢复安全会话',
+  loading: '正在加载…',
+  pageUnavailable: '页面加载失败',
+  pageUnavailableHint: '请检查网络连接后重试。',
+  retryLoad: '重试',
   unavailable: '认证服务暂不可用',
   unavailableHint: '请检查运行时配置后重试。',
   profileFailed: '无法加载当前账号资料',

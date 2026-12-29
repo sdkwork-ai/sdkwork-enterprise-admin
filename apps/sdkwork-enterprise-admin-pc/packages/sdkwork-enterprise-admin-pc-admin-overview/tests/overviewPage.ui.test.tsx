@@ -26,10 +26,10 @@ function overviewModel(): EnterpriseAdminOverview {
       complete: true,
     },
     seats: {
-      active: 12,
-      released: 18,
+      used: 12,
+      available: 18,
       total: 30,
-      source: 'iam.enterpriseSeats.list',
+      source: 'membership.teamSeatOverview.retrieve',
       complete: true,
     },
     orders: {

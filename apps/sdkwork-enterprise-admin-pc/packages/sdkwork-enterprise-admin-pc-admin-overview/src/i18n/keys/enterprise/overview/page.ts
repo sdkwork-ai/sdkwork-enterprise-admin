@@ -27,6 +27,7 @@ export interface OverviewMessages {
   readonly sourceOrganizations: string;
   readonly sourceRoster: string;
   readonly sourceSeats: string;
+  readonly sourceTeamSeats: string;
   readonly sourceOrders: string;
   readonly sourceAgents: string;
   readonly sourceAuditEvents: string;

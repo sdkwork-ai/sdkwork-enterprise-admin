@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { BulkSelectionBar } from '@sdkwork/enterprise-admin-pc-ui';
 import type {
   McpServerCategory,
   McpServerCategoryMoveDirection,
@@ -27,6 +28,10 @@ interface CategoriesPanelProps {
   readonly onViewServers: (categoryCode: string) => void;
   readonly onBulkEnable: () => void;
   readonly onBulkDisable: () => void;
+  readonly onSelectedStatus: (
+    categories: readonly McpServerCategory[],
+    status: 'active' | 'disabled',
+  ) => void;
 }
 
 /**
@@ -54,9 +59,12 @@ export function CategoriesPanel({
   onViewServers,
   onBulkEnable,
   onBulkDisable,
+  onSelectedStatus,
 }: CategoriesPanelProps) {
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const needle = keyword.trim().toLowerCase();
   const parentName = (category: McpServerCategory): string => {
     if (category.parentId === null) return messages.categoryTopLevel;
@@ -80,6 +88,34 @@ export function CategoriesPanel({
   const siblingIndex = (category: McpServerCategory): { readonly index: number; readonly count: number } => {
     const siblings = categories.filter((entry) => entry.parentId === category.parentId);
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
+  };
+  const selectedCategories = visible.filter((category) => selectedIds.has(category.id));
+  const allVisibleSelected = visible.length > 0 && visible.every((category) => selectedIds.has(category.id));
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [keyword, statusFilter]);
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = selectedCategories.length > 0 && !allVisibleSelected;
+    }
+  }, [allVisibleSelected, selectedCategories.length]);
+  const toggleCategorySelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const toggleVisibleSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const category of visible) {
+        if (checked) next.add(category.id);
+        else next.delete(category.id);
+      }
+      return next;
+    });
   };
 
   return (
@@ -107,14 +143,43 @@ export function CategoriesPanel({
         </label>
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
       </div>
+      {!loading && errorText.length === 0 ? (
+        <BulkSelectionBar
+          selectedCount={selectedCategories.length}
+          selectedLabel={formatConnectorsMessage(messages.bulkSelectedCount, { count: selectedCategories.length })}
+          enableAllLabel={messages.bulkEnableCategories}
+          disableAllLabel={messages.bulkDisableCategories}
+          enableSelectedLabel={messages.bulkEnableSelected}
+          disableSelectedLabel={messages.bulkDisableSelected}
+          busy={busy}
+          onEnableAll={onBulkEnable}
+          onDisableAll={onBulkDisable}
+          onEnableSelected={() => {
+            onSelectedStatus(selectedCategories, 'active');
+            setSelectedIds(new Set());
+          }}
+          onDisableSelected={() => {
+            onSelectedStatus(selectedCategories, 'disabled');
+            setSelectedIds(new Set());
+          }}
+        />
+      ) : null}
       <div className="ea-table-scroll">
         <table className="ea-table ea-connectors-categories-table" aria-label={messages.categoriesTab}>
           <thead>
             <tr>
+              <th className="ea-check-cell">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  aria-label={messages.selectAllRows}
+                  checked={allVisibleSelected}
+                  disabled={visible.length === 0 || busy}
+                  onChange={(event) => toggleVisibleSelection(event.currentTarget.checked)}
+                />
+              </th>
               <th>{messages.category}</th>
               <th>{messages.categoryParent}</th>
               <th>{messages.descriptionField}</th>
@@ -126,10 +191,10 @@ export function CategoriesPanel({
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7}><div className="ea-table-state" role="status"><strong>{messages.loading}</strong></div></td></tr>
+              <tr><td colSpan={8}><div className="ea-table-state" role="status"><strong>{messages.loading}</strong></div></td></tr>
             ) : errorText.length > 0 ? (
               <tr>
-                <td colSpan={7}>
+                <td colSpan={8}>
                   <div className="ea-table-state" role="alert">
                     <strong>{messages.loadFailed}</strong>
                     <p>{errorText}</p>
@@ -138,14 +203,23 @@ export function CategoriesPanel({
                 </td>
               </tr>
             ) : categories.length === 0 ? (
-              <tr><td colSpan={7}><div className="ea-table-state"><strong>{messages.emptyCategories}</strong></div></td></tr>
+              <tr><td colSpan={8}><div className="ea-table-state"><strong>{messages.emptyCategories}</strong></div></td></tr>
             ) : visible.length === 0 ? (
-              <tr><td colSpan={7}><div className="ea-table-state"><strong>{messages.noResults}</strong><p>{messages.noResultsHint}</p></div></td></tr>
+              <tr><td colSpan={8}><div className="ea-table-state"><strong>{messages.noResults}</strong><p>{messages.noResultsHint}</p></div></td></tr>
             ) : visible.map((category) => {
               const siblings = siblingIndex(category);
               const tone = lifecycleTone(category.lifecycleStatus);
               return (
                 <tr key={category.id}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={formatConnectorsMessage(messages.selectRow, { name: category.name })}
+                      checked={selectedIds.has(category.id)}
+                      disabled={busy}
+                      onChange={(event) => toggleCategorySelection(category.id, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <span className="ea-table-title">
                       <strong>{category.name}</strong>

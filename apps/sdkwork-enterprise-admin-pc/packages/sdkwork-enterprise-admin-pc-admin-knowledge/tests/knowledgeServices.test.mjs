@@ -25,11 +25,57 @@ function createKnowledgeApis(handlers = {}) {
     apis: {
       spaces: {
         list: record('spaces.list', handlers.spacesList, async () => cursorPage([
-          { id: 'space-1', uuid: 'u-1', name: 'Support KB', description: 'Help articles', status: 'active', okfBundleInitialized: true, scope: 'team' },
+          { id: 'space-1', uuid: 'u-1', name: 'Support KB', description: 'Help articles', icon: '📘', createdBy: '42', status: 'active', okfBundleInitialized: true, scope: 'team' },
         ])),
         create: record('spaces.create', handlers.spacesCreate, async (body) => ({
           id: 'space-new', uuid: 'u-new', name: body.name, description: body.description ?? null,
+          icon: body.icon ?? null, createdBy: '42',
           status: 'active', okfBundleInitialized: false, scope: body.scope ?? 'personal',
+        })),
+        retrieve: record('spaces.retrieve', handlers.spacesRetrieve, async (spaceId) => ({
+          id: spaceId, uuid: 'u-1', name: 'Support KB', description: 'Help articles',
+          icon: '📘', createdBy: '42', status: 'active', okfBundleInitialized: true, scope: 'team',
+        })),
+      },
+      spaceBrowser: {
+        list: record('spaceBrowser.list', handlers.spaceBrowserList, async (spaceId, params) => ({
+          spaceId,
+          driveSpaceId: 'drive-1',
+          parentId: params?.parentId ?? 'root-1',
+          view: params?.view ?? 'files',
+          pageSize: params?.pageSize ?? 20,
+          items: [
+            {
+              id: 'node-1', nodeType: 'document', name: 'Spec', path: '/Spec.md',
+              driveNodeId: 'drive-node-1', documentId: 'doc-1', mimeType: 'text/markdown',
+              sizeBytes: '2048', updatedAt: '2026-12-29T00:00:00.000Z',
+              permissions: { canRead: true, canUpload: false, canRename: false, canMove: false, canDelete: false, canReview: false, canPublish: false },
+            },
+          ],
+          pageInfo: { mode: 'cursor', pageSize: params?.pageSize ?? 20, nextCursor: null, hasMore: false },
+        })),
+      },
+      spaceMembers: {
+        list: record('spaceMembers.list', handlers.spaceMembersList, async () => cursorPage([
+          { subjectType: 'user', subjectId: '42', role: 'owner', inherited: false },
+        ])),
+      },
+      spaceProviderBindings: {
+        list: record('spaceProviderBindings.list', handlers.spaceProviderBindingsList, async () => cursorPage([
+          {
+            id: 'binding-1', implementationId: 'engine.knowledge.external.ragflow',
+            remoteResourceType: 'dataset', remoteResourceId: 'dataset-1', lifecycleState: 'active',
+            lastTestedAt: '2026-12-29T00:00:00.000Z', activatedAt: '2026-12-29T00:00:00.000Z',
+            lastErrorCategory: null,
+          },
+        ])),
+      },
+      documentContent: {
+        list: record('documentContent.list', handlers.documentContentList, async (documentId) => ({
+          documentId,
+          contentMarkdown: '# Spec\n\nDocument preview.',
+          contentSource: 'drive_object',
+          contentVersion: 'v1',
         })),
       },
       providerCatalog: {
@@ -156,6 +202,8 @@ test('knowledge service lists spaces with the server-side scope filter and parse
   assert.equal(spaces.items[0].name, 'Support KB');
   assert.equal(spaces.items[0].okfBundleInitialized, true);
   assert.equal(spaces.items[0].scope, 'team');
+  assert.equal(spaces.items[0].icon, '📘');
+  assert.equal(spaces.items[0].createdBy, '42');
   assert.deepEqual(calls.map((call) => call[0]), ['spaces.list']);
   const listParams = calls[0][1];
   assert.equal(listParams.cursor, 'c-1');
@@ -222,19 +270,22 @@ test('knowledge service distinguishes an organization-login-required 40304 from 
 test('knowledge service creates a space with the trimmed name, declared scope, and no tenant identity', async () => {
   const { apis, calls } = createKnowledgeApis();
   const service = createEnterpriseAdminKnowledgeService(apis);
-  const created = await service.createSpace({ name: '  New Team KB  ', description: '  Team handbook draft  ', scope: 'team' });
+  const created = await service.createSpace({ name: '  New Team KB  ', description: '  Team handbook draft  ', icon: '  🚀  ', scope: 'team' });
   assert.equal(created.id, 'space-new');
   assert.equal(created.name, 'New Team KB');
   assert.equal(created.description, 'Team handbook draft');
+  assert.equal(created.icon, '🚀');
+  assert.equal(created.createdBy, '42');
   assert.equal(created.scope, 'team');
   assert.deepEqual(calls.map((call) => call[0]), ['spaces.create']);
   const createBody = calls[0][1];
-  assert.deepEqual(createBody, { name: 'New Team KB', description: 'Team handbook draft', scope: 'team' });
+  assert.deepEqual(createBody, { name: 'New Team KB', description: 'Team handbook draft', icon: '🚀', scope: 'team' });
   assert.equal('tenantId' in createBody, false);
   assert.equal('organizationId' in createBody, false);
 
-  const bare = await service.createSpace({ name: 'Bare KB', description: '   ', scope: 'enterprise' });
+  const bare = await service.createSpace({ name: 'Bare KB', description: '   ', icon: '   ', scope: 'enterprise' });
   assert.equal(bare.description, null);
+  assert.equal(bare.icon, null);
   assert.deepEqual(calls[1][1], { name: 'Bare KB', scope: 'enterprise' });
 });
 
@@ -253,6 +304,55 @@ test('knowledge service rejects a blank space name before dispatch and maps 403 
   await assert.rejects(
     createEnterpriseAdminKnowledgeService(forbidden.apis).createSpace({ name: 'Team KB', scope: 'team' }),
     (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'PERMISSION_DENIED',
+  );
+});
+
+test('knowledge service loads space detail, browser pages, document content, members and bindings', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+
+  const space = await service.retrieveSpace(' space-1 ');
+  assert.equal(space.id, 'space-1');
+  assert.equal(space.icon, '📘');
+  assert.equal(space.createdBy, '42');
+
+  const browser = await service.listSpaceBrowser('space-1', {
+    view: 'okf_bundle',
+    parentId: ' folder-1 ',
+    pageSize: 50,
+  });
+  assert.equal(browser.view, 'okf_bundle');
+  assert.equal(browser.items[0].name, 'Spec');
+  assert.equal(browser.items[0].documentId, 'doc-1');
+  assert.equal(browser.hasMore, false);
+  assert.deepEqual(calls[1][1], 'space-1');
+  assert.deepEqual(calls[1][2], { view: 'okf_bundle', parentId: 'folder-1', pageSize: 50 });
+
+  const content = await service.retrieveDocumentContent('doc-1');
+  assert.equal(content.contentMarkdown, '# Spec\n\nDocument preview.');
+  assert.equal(content.contentSource, 'drive_object');
+
+  const members = await service.listSpaceMembers('space-1', { pageSize: 50 });
+  assert.equal(members.items[0].subjectId, '42');
+  assert.equal(members.items[0].role, 'owner');
+
+  const bindings = await service.listSpaceProviderBindings('space-1', { pageSize: 50 });
+  assert.equal(bindings.items[0].implementationId, 'engine.knowledge.external.ragflow');
+  assert.equal(bindings.items[0].lifecycleState, 'active');
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'spaces.retrieve',
+    'spaceBrowser.list',
+    'documentContent.list',
+    'spaceMembers.list',
+    'spaceProviderBindings.list',
+  ]);
+  await assert.rejects(
+    service.retrieveSpace('   '),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.listSpaceBrowser('space-1', { view: 'unknown' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
   );
 });
 

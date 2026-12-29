@@ -5,6 +5,7 @@
   "entries": [
     {
       "id": "h5-mobile-entry",
+      "architecture": "h5",
       "kind": "browser-entry",
       "pageClass": "web-mobile",
       "runtimeTargets": [

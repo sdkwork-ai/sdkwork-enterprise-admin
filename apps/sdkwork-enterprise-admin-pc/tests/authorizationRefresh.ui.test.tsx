@@ -6,11 +6,11 @@ import EnterpriseAdminConsole from '../src/EnterpriseAdminConsole.tsx';
 
 const mocks = vi.hoisted(() => ({
   bootstrap: vi.fn(),
-  createClients: vi.fn(),
-  createComposition: vi.fn(),
+  createRegistry: vi.fn(),
 }));
 
 vi.mock('@sdkwork/enterprise-admin-pc-shell', () => ({
+  DEFAULT_CONSOLE_BRAND: { brandName: 'Enterprise Admin' },
   EnterpriseAdminApp: ({ pageRenderers }: {
     readonly pageRenderers: Record<string, (context: { readonly locale: 'en-US' | 'zh-CN'; readonly navigationPages: readonly never[] }) => React.ReactNode>;
   }) => <main>{pageRenderers.roles?.({ locale: 'en-US', navigationPages: [] })}</main>,
@@ -37,39 +37,59 @@ vi.mock('@sdkwork/enterprise-admin-pc-console-personalization', () => ({
   }),
 }));
 
-vi.mock('../src/composition/enterpriseAdminConsoleClients.ts', () => ({
-  createEnterpriseAdminConsoleClients: mocks.createClients,
+vi.mock('../src/composition/consoleServiceRegistry.ts', () => ({
+  createConsoleServiceRegistry: mocks.createRegistry,
 }));
 
-vi.mock('../src/composition/enterpriseAdminRuntime.ts', () => ({
-  localizeEnterpriseAdminRuntimeStatus: (runtime: unknown) => runtime,
-  createEnterpriseAdminConsoleComposition: mocks.createComposition,
-}));
-
-const compositionStub = {
-    runtime: { profile: 'standalone', environment: 'test', apiBaseUrl: null, components: [] },
-    uploadPort: null,
+function createRegistryStub() {
+  return {
+    availability: {},
+    personalizationService: null,
+    menuVisibilityService: null,
     consolePort: {},
     organizationPort: {},
-    iamService: {},
-    iamCommerceService: null,
-    commerceService: null,
-    agentsService: {},
-    agentsSessionService: null,
-    sessionManagementService: null,
-    connectorsService: null,
-    modelsService: null,
-    modelGroupsService: null,
-    skillsService: null,
-    promptsService: null,
-    observabilityService: null,
-    seatConsumptionService: null,
-    overviewService: null,
-    clientDownloadsService: null,
-    usageService: null,
-    expertsService: null,
-    personalizationService: null,
-};
+    agentEditorCatalogs: {},
+    knowledgeMemberDirectory: { resolveNames: async () => new Map() },
+    uploadPort: vi.fn(async () => null),
+    drivePickerPort: vi.fn(async () => null),
+    iamService: vi.fn(async () => ({})),
+    roleOptionsPort: vi.fn(async () => ({})),
+    iamCommerceService: vi.fn(async () => null),
+    oauthAccountService: vi.fn(async () => null),
+    agentsBundle: vi.fn(async () => ({
+      agentsService: {},
+      automationsService: {},
+      agentsSessionService: null,
+      sessionManagementService: null,
+    })),
+    automationsService: vi.fn(async () => ({})),
+    agentsSessionService: vi.fn(async () => null),
+    sessionManagementService: vi.fn(async () => null),
+    expertsService: vi.fn(async () => null),
+    appstoreServices: vi.fn(async () => ({ clientDownloadsService: null, applicationsService: null })),
+    modelsServices: vi.fn(async () => ({ modelsService: null, modelGroupsService: null })),
+    seatConsumptionService: vi.fn(async () => null),
+    skillsService: vi.fn(async () => null),
+    pluginsService: vi.fn(async () => null),
+    connectorsService: vi.fn(async () => null),
+    promptsService: vi.fn(async () => null),
+    observabilityService: vi.fn(async () => null),
+    knowledgeService: vi.fn(async () => null),
+    memoryService: vi.fn(async () => null),
+    paymentConfigService: vi.fn(async () => null),
+    appCenterService: vi.fn(async () => null),
+    commerceService: vi.fn(async () => null),
+    subscriptionServices: vi.fn(async () => ({
+      teamSeatCapabilities: {},
+      teamSubscriptionService: null,
+      teamSubscriptionPort: null,
+      teamSubscriptionCommerce: null,
+      readTeamSubscriptionPointsBalance: null,
+    })),
+    usageService: vi.fn(async () => null),
+    overviewService: vi.fn(async () => null),
+  };
+}
 
 vi.mock('@sdkwork/enterprise-admin-pc-admin-iam/roles', () => ({
   RolesPage: ({ onAuthorizationChange }: { readonly onAuthorizationChange?: () => void }) => (
@@ -102,7 +122,7 @@ function renderConsole(bootstrap: () => Promise<unknown>) {
 }
 
 beforeEach(() => {
-  mocks.createComposition.mockReturnValue(compositionStub);
+  mocks.createRegistry.mockImplementation(() => createRegistryStub());
 });
 
 afterEach(() => {
@@ -116,7 +136,6 @@ describe('console authorization refresh', () => {
     const bootstrap = vi.fn(() => new Promise<void>((resolve) => {
       resolveBootstrap = resolve;
     }));
-    mocks.createClients.mockResolvedValue({});
     renderConsole(bootstrap);
     fireEvent.click(await screen.findByRole('button', { name: 'Refresh authorization' }));
 
@@ -134,7 +153,6 @@ describe('console authorization refresh', () => {
     const bootstrap = vi.fn()
       .mockRejectedValueOnce(new Error('unavailable'))
       .mockResolvedValueOnce({});
-    mocks.createClients.mockResolvedValue({});
     renderConsole(bootstrap);
     const button = await screen.findByRole('button', { name: 'Refresh authorization' });
 
@@ -147,13 +165,12 @@ describe('console authorization refresh', () => {
     expect(bootstrap).toHaveBeenCalledTimes(2);
   });
 
-  it('rebuilds the composition when the granted authorization scopes change', async () => {
+  it('rebuilds the service registry when the granted authorization scopes change', async () => {
     const bootstrap = vi.fn(async () => ({}));
-    mocks.createClients.mockResolvedValue({});
     const auth = createAuth(bootstrap);
     const view = render(<EnterpriseAdminConsole account={account} auth={auth} />);
-    await waitFor(() => expect(mocks.createComposition).toHaveBeenCalledTimes(1));
-    expect(mocks.createComposition.mock.calls[0]?.[5]).toEqual(['iam.roles.read', 'iam:self']);
+    await waitFor(() => expect(mocks.createRegistry).toHaveBeenCalledTimes(1));
+    expect(mocks.createRegistry.mock.calls[0]?.[0]?.permissionScopes).toEqual(['iam.roles.read', 'iam:self']);
 
     const granted = {
       ...account,
@@ -163,15 +180,14 @@ describe('console authorization refresh', () => {
       },
     };
     view.rerender(<EnterpriseAdminConsole account={granted} auth={auth} />);
-    await waitFor(() => expect(mocks.createComposition).toHaveBeenCalledTimes(2));
-    expect(mocks.createComposition.mock.calls[1]?.[5]).toEqual([
+    await waitFor(() => expect(mocks.createRegistry).toHaveBeenCalledTimes(2));
+    expect(mocks.createRegistry.mock.calls[1]?.[0]?.permissionScopes).toEqual([
       'commerce.memberships.seats.read',
       'iam.roles.read',
     ]);
   });
 
-  it('builds the console composition for a TENANT session with no organization', async () => {
-    mocks.createClients.mockResolvedValue({});
+  it('builds the service registry for a TENANT session with no organization', async () => {
     const tenantAccount: EnterpriseAdminAccount = {
       ...account,
       organization: null,
@@ -179,8 +195,8 @@ describe('console authorization refresh', () => {
     };
     render(<EnterpriseAdminConsole account={tenantAccount} auth={createAuth(vi.fn(async () => ({})))} />);
 
-    await waitFor(() => expect(mocks.createComposition).toHaveBeenCalledTimes(1));
-    expect(mocks.createComposition.mock.calls[0]?.[2]).toBe('0');
-    expect(mocks.createComposition.mock.calls[0]?.[3]).toBe('tenant-1');
+    await waitFor(() => expect(mocks.createRegistry).toHaveBeenCalledTimes(1));
+    expect(mocks.createRegistry.mock.calls[0]?.[0]?.organizationId).toBe('0');
+    expect(mocks.createRegistry.mock.calls[0]?.[0]?.tenantId).toBe('tenant-1');
   });
 });

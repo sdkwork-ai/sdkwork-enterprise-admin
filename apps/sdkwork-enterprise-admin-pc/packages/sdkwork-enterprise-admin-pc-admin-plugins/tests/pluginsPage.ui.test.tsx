@@ -1079,6 +1079,22 @@ describe('plugins page', () => {
     expect(await screen.findByText('Updated 4 records (disabled → active)')).toBeTruthy();
   });
 
+  it('renders bulk actions in the selection bar and updates selected plugins', async () => {
+    const { service, updatePlugin } = createService();
+    const { container } = render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    const bar = container.querySelector('.ea-bulk-selection-bar') as HTMLElement;
+    const toolbar = container.querySelector('.ea-table-toolbar') as HTMLElement;
+    expect(within(bar).getByText('0 selected')).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Enable all disabled plugins' })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: 'Enable all disabled plugins' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workflow assistant' }));
+    expect(within(bar).getByText('1 selected')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Disable selected' }));
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { lifecycleStatus: 'disabled' }));
+  });
+
   it('filters the plugin list by category and jumps from a category row to its plugins', async () => {
     const { service, listPlugins } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);

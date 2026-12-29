@@ -260,6 +260,13 @@ export interface PluginsMessages {
   readonly visibilityFailed: string;
   readonly bulkEnablePlugins: string;
   readonly bulkDisablePlugins: string;
+  readonly bulkSelectedCount: string;
+  readonly bulkEnableSelected: string;
+  readonly bulkDisableSelected: string;
+  readonly bulkSelectedResult: string;
+  readonly bulkPartialFailure: string;
+  readonly selectAllRows: string;
+  readonly selectRow: string;
   readonly bulkConfirmTitle: string;
   readonly bulkConfirmPluginsHint: string;
   readonly bulkResult: string;

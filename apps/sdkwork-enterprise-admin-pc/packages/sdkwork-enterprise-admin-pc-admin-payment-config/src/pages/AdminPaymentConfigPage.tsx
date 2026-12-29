@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -367,14 +368,17 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
     setReloadToken((token) => token + 1);
   }, []);
 
+  const appliedKeywordRef = useRef(appliedKeyword);
   useEffect(() => {
-    const timer = setTimeout(() => setAppliedKeyword(keyword.trim()), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [keyword]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [appliedKeyword, providerCode, environment, status, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -438,11 +442,13 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
 
   const filtersActive = appliedKeyword.length > 0 || providerCode !== 'all' || environment !== 'all' || status !== 'all';
   const resetFilters = (): void => {
+    appliedKeywordRef.current = '';
     setKeyword('');
     setAppliedKeyword('');
     setProviderCode('all');
     setEnvironment('all');
     setStatus('all');
+    setPage(1);
   };
   const errorText = error === null ? '' : paymentConfigErrorMessage(error, messages);
   const items = result?.items ?? [];
@@ -481,14 +487,17 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
               aria-label={messages.search}
             />
             {keyword.length > 0 ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { appliedKeywordRef.current = ''; setKeyword(''); setAppliedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <label className="ea-select-field">
             <span>{messages.providerFilter}</span>
             <select
               value={providerCode}
-              onChange={(event) => setProviderCode(event.target.value as EnterpriseAdminPaymentProviderCode | 'all')}
+              onChange={(event) => {
+                setProviderCode(event.target.value as EnterpriseAdminPaymentProviderCode | 'all');
+                setPage(1);
+              }}
             >
               <option value="all">{messages.allProviders}</option>
               {ENTERPRISE_ADMIN_PAYMENT_PROVIDER_CODES.map((code) => (
@@ -500,7 +509,10 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
             <span>{messages.environmentFilter}</span>
             <select
               value={environment}
-              onChange={(event) => setEnvironment(event.target.value as EnterpriseAdminPaymentEnvironment | 'all')}
+              onChange={(event) => {
+                setEnvironment(event.target.value as EnterpriseAdminPaymentEnvironment | 'all');
+                setPage(1);
+              }}
             >
               <option value="all">{messages.allEnvironments}</option>
               {ENTERPRISE_ADMIN_PAYMENT_ENVIRONMENTS.map((value) => (
@@ -512,7 +524,10 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
             <span>{messages.statusFilter}</span>
             <select
               value={status}
-              onChange={(event) => setStatus(event.target.value as EnterpriseAdminPaymentAccountStatus | 'all')}
+              onChange={(event) => {
+                setStatus(event.target.value as EnterpriseAdminPaymentAccountStatus | 'all');
+                setPage(1);
+              }}
             >
               <option value="all">{messages.allStatuses}</option>
               {ENTERPRISE_ADMIN_PAYMENT_ACCOUNT_STATUSES.map((value) => (
@@ -641,7 +656,7 @@ export function AdminPaymentConfigPage({ service, locale }: AdminPaymentConfigPa
           <span className="ea-toolbar-spacer" />
           <label className="ea-select-field">
             <span>{messages.pageSizeLabel}</span>
-            <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
               {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>

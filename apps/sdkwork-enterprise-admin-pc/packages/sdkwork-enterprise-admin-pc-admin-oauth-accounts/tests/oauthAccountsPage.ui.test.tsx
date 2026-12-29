@@ -149,6 +149,28 @@ describe('admin OAuth accounts page', () => {
     await waitFor(() => expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false })));
   });
 
+  it('resets to page one and issues one list read when a filter changes from a later page', async () => {
+    const listAccounts = vi.fn(async (query: EnterpriseAdminOAuthAccountsQuery): Promise<EnterpriseAdminOAuthAccountsPage> => ({
+      ...pageOf([official]),
+      page: query.page,
+      hasMore: query.page === 1,
+    }));
+    const service = createService({ listAccounts });
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
+    await screen.findByText('Enterprise Official');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+
+    listAccounts.mockClear();
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'disabled' } });
+
+    await waitFor(() => {
+      expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false, page: 1 }));
+    });
+    expect(listAccounts).toHaveBeenCalledTimes(1);
+  });
+
   it('creates an official account with validated input', async () => {
     const createAccount = vi.fn(async (_input: EnterpriseAdminOAuthAccountCreateInput): Promise<EnterpriseAdminOAuthAccount> => official);
     const service = createService({ createAccount });

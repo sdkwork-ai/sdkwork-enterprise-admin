@@ -360,6 +360,34 @@ describe('AdminApplicationsPage', () => {
     });
   });
 
+  it('debounces search input and returns to the first cursor page in one list read', async () => {
+    const listApplications = vi.fn(async (query: ApplicationListQuery): Promise<ApplicationPage> => {
+      const onFirstPage = query.cursor === null;
+      return {
+        items: [application],
+        pageInfo: {
+          ...pageInfo,
+          hasMore: onFirstPage,
+          nextCursor: onFirstPage ? 'cursor-2' : null,
+        },
+      };
+    });
+    const service = createService({ listApplications });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+    expect(listApplications).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: en.nextPage }));
+    await waitFor(() => expect(listApplications).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-2' })));
+    expect(listApplications).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(screen.getByRole('textbox', { name: en.search }), { target: { value: 'n' } });
+    fireEvent.change(screen.getByRole('textbox', { name: en.search }), { target: { value: 'no' } });
+    fireEvent.change(screen.getByRole('textbox', { name: en.search }), { target: { value: 'notes' } });
+    await waitFor(() => expect(listApplications).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: null, q: 'notes' })));
+    expect(listApplications).toHaveBeenCalledTimes(3);
+  });
+
   it('opens the detail drawer with releases, artifacts, and a server-issued download grant', async () => {
     const service = createService();
     render(<AdminApplicationsPage service={service} locale="en-US" />);

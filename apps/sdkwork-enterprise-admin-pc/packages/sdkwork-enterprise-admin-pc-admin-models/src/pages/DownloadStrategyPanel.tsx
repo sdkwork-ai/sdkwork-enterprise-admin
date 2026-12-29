@@ -6,8 +6,19 @@ import {
   EnterpriseAdminModelGroupsValidationError,
   type EnterpriseAdminModelDownloadStrategy,
   type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminUpstreamAccount,
+  type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts'
+import {
+  EnterpriseAdminModelsServiceError,
+  EnterpriseAdminModelsValidationError,
+  type EnterpriseAdminModelsService,
+} from '../services/enterpriseAdminModelsService.ts'
+import {
+  buildModelProviderPreview,
+  type ModelProviderPreviewCatalogModel,
+} from '../services/modelProviderPreview.ts'
 
 function formatMessage(template: string, values: Readonly<Record<string, string | number>>): string {
   return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template)
@@ -28,98 +39,51 @@ function strategyFailureMessage(reason: unknown, messages: ModelsPageMessages): 
     }
     return byCode[reason.code]
   }
+  if (reason instanceof EnterpriseAdminModelsServiceError) {
+    const byCode: Readonly<Record<EnterpriseAdminModelsServiceError['code'], string>> = {
+      AUTH_REQUIRED: messages.authRequired,
+      PERMISSION_DENIED: messages.permissionDenied,
+      NOT_FOUND: messages.notFound,
+      VALIDATION_FAILED: messages.validationFailed,
+      CONFLICT: messages.conflict,
+      NETWORK_FAILED: messages.networkFailed,
+      TIMEOUT: messages.timeout,
+      SERVER_FAILED: messages.serverFailed,
+    }
+    return byCode[reason.code]
+  }
   if (reason instanceof EnterpriseAdminModelGroupsValidationError) return messages.validationFailed
+  if (reason instanceof EnterpriseAdminModelsValidationError) return messages.validationFailed
   return messages.operationFailed
-}
-
-interface PreviewModel {
-  readonly id: string
-  readonly name: string
-}
-
-interface PreviewProvider {
-  readonly id: string
-  readonly name: string
-  readonly models: readonly PreviewModel[]
-}
-
-function supplierLabel(supplier: EnterpriseAdminUpstreamSupplier): string {
-  return supplier.displayName.trim().length > 0
-    ? supplier.displayName
-    : supplier.supplierName.trim().length > 0
-      ? supplier.supplierName
-      : supplier.supplierCode
-}
-
-function supplierPreviewModels(supplier: EnterpriseAdminUpstreamSupplier): readonly PreviewModel[] {
-  const seen = new Set<string>()
-  const models: PreviewModel[] = []
-  for (const entry of supplier.modelWhitelist) {
-    const vendorCode = entry.vendorCode.trim().toLowerCase()
-    for (const rawModel of entry.models) {
-      const model = rawModel.trim()
-      if (model.length === 0) continue
-      const id = model.includes('/') || vendorCode.length === 0 ? model : `${vendorCode}/${model}`
-      if (seen.has(id)) continue
-      seen.add(id)
-      models.push({ id, name: model })
-    }
-  }
-  return models
-}
-
-function buildPreviewProviders(
-  suppliers: readonly EnterpriseAdminUpstreamSupplier[],
-  strategy: EnterpriseAdminModelDownloadStrategy,
-  messages: ModelsPageMessages,
-  organizationId: string | undefined,
-): readonly PreviewProvider[] {
-  const enabled = suppliers
-    .filter((supplier) => supplier.status === 'active')
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
-    .map((supplier) => ({
-      supplier,
-      models: supplierPreviewModels(supplier),
-    }))
-    .filter((entry) => entry.models.length > 0)
-  if (strategy === 'per_upstream') {
-    return enabled.map(({ supplier, models }) => ({
-      id: supplier.supplierCode.trim() || supplier.id,
-      name: supplierLabel(supplier),
-      models,
-    }))
-  }
-  if (enabled.length === 0) return []
-  const merged = new Map<string, PreviewModel>()
-  for (const { models } of enabled) {
-    for (const model of models) {
-      if (!merged.has(model.id)) merged.set(model.id, model)
-    }
-  }
-  return [{
-    id: organizationId?.trim() || 'organization',
-    name: messages.downloadStrategyPreviewPoolName,
-    models: [...merged.values()],
-  }]
 }
 
 /**
  * Client download strategy tab: switches how the organization publishes its
  * enabled upstreams to BirdCoder (one organization-pool provider or one
  * provider per upstream) and previews the resulting model selector.
+ *
+ * The preview mirrors the Cloud Router app-api provider projection: it reads
+ * the organization's accounts, groups and published model catalog in addition
+ * to its suppliers so the allow-list → group/member declaration → vendor
+ * catalog fallback (with deny-list filtering) matches what the client downloads.
  */
 export function DownloadStrategyPanel({
   service,
+  modelsService,
   messages,
   organizationId,
 }: {
   readonly service: EnterpriseAdminModelGroupsService
+  readonly modelsService: EnterpriseAdminModelsService
   readonly messages: ModelsPageMessages
   readonly organizationId?: string
 }) {
   const [strategy, setStrategy] = useState<EnterpriseAdminModelDownloadStrategy>('organization_pool')
   const [savedStrategy, setSavedStrategy] = useState<EnterpriseAdminModelDownloadStrategy>('organization_pool')
   const [suppliers, setSuppliers] = useState<readonly EnterpriseAdminUpstreamSupplier[]>([])
+  const [accounts, setAccounts] = useState<readonly EnterpriseAdminUpstreamAccount[]>([])
+  const [groups, setGroups] = useState<readonly EnterpriseAdminUpstreamAccountGroup[]>([])
+  const [catalog, setCatalog] = useState<readonly ModelProviderPreviewCatalogModel[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -143,11 +107,47 @@ export function DownloadStrategyPanel({
         }
         return collected
       })(),
-    ]).then(([settings, nextSuppliers]) => {
+      (async (): Promise<readonly EnterpriseAdminUpstreamAccount[]> => {
+        const collected: EnterpriseAdminUpstreamAccount[] = []
+        for (let page = 1; page <= 10; page += 1) {
+          const result = await service.listAccounts({ page, pageSize: 200, signal: controller.signal })
+          collected.push(...result.items)
+          if (result.items.length === 0 || collected.length >= result.total) break
+        }
+        return collected
+      })(),
+      (async (): Promise<readonly EnterpriseAdminUpstreamAccountGroup[]> => {
+        const collected: EnterpriseAdminUpstreamAccountGroup[] = []
+        for (let page = 1; page <= 10; page += 1) {
+          const result = await service.listAccountGroups({ page, pageSize: 200, signal: controller.signal })
+          collected.push(...result.items)
+          if (result.items.length === 0 || collected.length >= result.total) break
+        }
+        return collected
+      })(),
+      (async (): Promise<readonly ModelProviderPreviewCatalogModel[]> => {
+        const collected: ModelProviderPreviewCatalogModel[] = []
+        for (let page = 1; page <= 10; page += 1) {
+          const result = await modelsService.listModels({ page, pageSize: 200, signal: controller.signal })
+          for (const model of result.items) {
+            collected.push({
+              vendorCode: model.vendorCode,
+              model: model.model,
+              displayName: model.displayName.trim().length > 0 ? model.displayName : model.name,
+            })
+          }
+          if (result.items.length === 0 || collected.length >= result.total) break
+        }
+        return collected
+      })(),
+    ]).then(([settings, nextSuppliers, nextAccounts, nextGroups, nextCatalog]) => {
       if (!current || controller.signal.aborted) return
       setStrategy(settings.downloadStrategy)
       setSavedStrategy(settings.downloadStrategy)
       setSuppliers(nextSuppliers)
+      setAccounts(nextAccounts)
+      setGroups(nextGroups)
+      setCatalog(nextCatalog)
       setLoading(false)
     }).catch((reason: unknown) => {
       if (!current || controller.signal.aborted) return
@@ -158,11 +158,19 @@ export function DownloadStrategyPanel({
       current = false
       controller.abort()
     }
-  }, [messages, revision, service])
+  }, [messages, modelsService, revision, service])
 
   const previewProviders = useMemo(
-    () => buildPreviewProviders(suppliers, strategy, messages, organizationId),
-    [messages, organizationId, strategy, suppliers],
+    () => buildModelProviderPreview({
+      strategy,
+      suppliers,
+      accounts,
+      groups,
+      catalog,
+      poolId: organizationId?.trim() || 'organization',
+      poolName: messages.downloadStrategyPreviewPoolName,
+    }),
+    [accounts, catalog, groups, messages.downloadStrategyPreviewPoolName, organizationId, strategy, suppliers],
   )
   const previewModels = useMemo(
     () => previewProviders.flatMap((provider) => provider.models),

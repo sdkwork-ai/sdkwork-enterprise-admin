@@ -5,6 +5,7 @@
   "entries": [
     {
       "id": "pc-admin-console-entry",
+      "architecture": "pc",
       "kind": "browser-entry",
       "pageClass": "admin-dense",
       "runtimeTargets": [
@@ -22,18 +23,21 @@
       },
       "lazyBoundaries": [
         "unauthenticated auth runtime -> React.lazy dynamic import('./EnterpriseAdminAuthApp') (loading state paints before the auth chunk graph hydrates)",
+        "sign-in and OAuth callback pages -> React.lazy dynamic import('./auth/EnterpriseAdminAuthPage') in src/auth/EnterpriseAdminAuthRoot.tsx (only unauthenticated /auth routes download the forms, OAuth grid, QR panel, and Appbase auth UI)",
         "authenticated console shell -> import('./EnterpriseAdminConsole')",
         "every PC admin route package -> React.lazy dynamic import in src/EnterpriseAdminConsole.tsx",
+        "active route feature service + owning generated SDK -> dynamic import in src/composition/consoleServiceRegistry.ts and src/composition/lazy/*.ts behind ConsoleRouteBoundary",
         "seat consumption panel -> lazy import('@sdkwork/enterprise-admin-pc-admin-cloudrouter')",
         "appbase error-recovery page -> dynamic import('@sdkwork/appbase-pc-react') only after a caught render error"
       ],
       "gateCommand": "pnpm --dir apps/sdkwork-enterprise-admin-pc audit:bundle",
       "evidence": [
-        "Every console/admin page is referenced through React.lazy dynamic import in src/EnterpriseAdminConsole.tsx; the console shell itself is lazy-loaded after authentication in src/App.tsx.",
-        "The auth runtime is split out of the initial entry in src/App.tsx; src/themeInit.ts imports narrow locale and appearance subpaths so the shell barrel and Appbase runtime do not enter the first-screen graph.",
+        "Every console/admin page is referenced through React.lazy dynamic import in src/EnterpriseAdminConsole.tsx; the console shell itself is lazy-loaded after authentication in src/App.tsx, and the sign-in/OAuth page graph is a separate lazy boundary in src/auth/EnterpriseAdminAuthRoot.tsx.",
+        "The console shell no longer constructs every admin service or SDK client at boot: src/composition/lazy/clients.ts imports each generated SDK only when its getter is first called, src/composition/lazy/*.ts constructs per-capability services, ConsoleRouteBoundary loads only the active route's services with a localized loading/retry state, and src/composition/consoleServiceRegistry.ts exposes the shell's presentation preferences and IAM/settings ports lazily.",
+        "vite.config.ts keeps explicit vendor-react/vendor-router chunks and the credential-entry chunk only; it no longer sweeps sibling appbase/iam/feature SDK modules into catch-all vendor chunks, so every dynamic route and lazy feature owns its split chunk.",
         "The production Vite build emits verified .gz/.br sidecars, fails on static chunk cycles, and runs the canonical admin-dense bundle budget gate during every build.",
         "The build emits no public source maps; HTML boot carries the credential-entry defer, runtime-env preload, high-priority module entry, and a minimal loading fallback.",
-        "Measured dist/cloud/prod/index.html initial graph: 4 assets, JS 274.4 KiB raw / 88.6 KiB gzip, CSS 113.9 KiB raw / 17.7 KiB gzip, largest initial chunk 216.7 KiB raw / 67.3 KiB gzip, 89 lazy route chunks; 97 initial and lazy payloads carry verified .gz/.br sidecars."
+        "Measured dist/cloud/prod/index.html initial graph: 5 initial assets, JS 275.4 KiB raw / 89.2 KiB gzip, CSS 114.1 KiB raw / 17.8 KiB gzip, largest initial chunk 216.7 KiB raw / 67.3 KiB gzip, 141 lazy route chunks; 145 initial and lazy payloads carry verified .gz/.br sidecars. The authenticated console shell chunk is 98.1 KiB raw / 28.4 KiB gzip (previously 613.5 KiB / 155.2 KiB) and the lazy sign-in page chunk is 191.0 KiB raw / 47.2 KiB gzip; the auth runtime chunk is 476.6 KiB raw / 122.8 KiB gzip."
       ]
     }
   ]

@@ -5,12 +5,18 @@
   "entries": [
     {
       "id": "flutter-mobile-admin-entry",
+      "architecture": "flutter-mobile",
       "kind": "flutter-route",
       "pageClass": "native-mobile",
       "runtimeTargets": [
         "flutter-android",
         "flutter-ios"
       ],
+      "budget": {
+        "firstInteractiveMsP75": 2000,
+        "routeTransitionMs": 300,
+        "jankFrameRatioPercent": 5
+      },
       "lazyBoundaries": [
         "AuthGate resolves the session and renders LoginPage or MobileHome through named route builders",
         "MobileHome constructs only the selected and visited tab pages, so unopened tabs are not built at startup"

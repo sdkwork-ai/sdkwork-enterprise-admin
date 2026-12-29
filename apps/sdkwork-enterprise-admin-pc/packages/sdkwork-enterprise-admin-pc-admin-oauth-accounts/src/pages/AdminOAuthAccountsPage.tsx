@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -422,7 +423,14 @@ function DeleteDialog({ account, service, messages, onDeleted, onClose }: Delete
   );
 }
 
-export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAccountsPageProps) {
+export function AdminOAuthAccountsPage(props: AdminOAuthAccountsPageProps) {
+  // A reused instance mounted for the other menu page must not leak the previous
+  // kind's filters, page window, or rows; remount per kind instead of patching
+  // state from an effect that also lets the stale list request fire first.
+  return <AdminOAuthAccountsPageContent key={props.kind} {...props} />;
+}
+
+function AdminOAuthAccountsPageContent({ service, locale, kind }: AdminOAuthAccountsPageProps) {
   const messages = oauthAccountsMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
@@ -441,23 +449,17 @@ export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAcco
     setReloadToken((token) => token + 1);
   }, []);
 
+  const appliedKeywordRef = useRef(appliedKeyword);
   useEffect(() => {
-    const timer = setTimeout(() => setAppliedKeyword(keyword.trim()), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [keyword]);
-
-  // A reused instance mounted for the other menu page must not leak the
-  // previous kind's filters, page window, or rows into the new kind.
-  useEffect(() => {
-    setKeyword('');
-    setAppliedKeyword('');
-    setEnabledFilter('all');
-    setPage(1);
-  }, [kind]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [appliedKeyword, enabledFilter, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -537,9 +539,11 @@ export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAcco
 
   const filtersActive = appliedKeyword.length > 0 || enabledFilter !== 'all';
   const resetFilters = (): void => {
+    appliedKeywordRef.current = '';
     setKeyword('');
     setAppliedKeyword('');
     setEnabledFilter('all');
+    setPage(1);
   };
   const errorText = error === null ? '' : oauthAccountErrorMessage(error, messages);
   const items = result?.items ?? [];
@@ -566,14 +570,17 @@ export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAcco
               aria-label={messages.search}
             />
             {keyword.length > 0 ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { appliedKeywordRef.current = ''; setKeyword(''); setAppliedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <label className="ea-select-field">
             <span>{messages.statusFilter}</span>
             <select
               value={enabledFilter}
-              onChange={(event) => setEnabledFilter(event.target.value as 'all' | 'enabled' | 'disabled')}
+              onChange={(event) => {
+                setEnabledFilter(event.target.value as 'all' | 'enabled' | 'disabled');
+                setPage(1);
+              }}
             >
               <option value="all">{messages.allStatuses}</option>
               <option value="enabled">{messages.statusEnabled}</option>
@@ -717,7 +724,7 @@ export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAcco
           <span className="ea-toolbar-spacer" />
           <label className="ea-select-field">
             <span>{messages.pageSizeLabel}</span>
-            <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
               {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>

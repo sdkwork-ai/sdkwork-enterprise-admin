@@ -74,6 +74,9 @@ const accountItem = {
   supplierId: 'sup-1',
   authMethodCode: 'api_key',
   regionCode: 'us',
+  mockEnabled: false,
+  billingEnabled: true,
+  organizationId: '42',
   status: 1,
   healthStatus: 1,
   version: '3',
@@ -672,6 +675,8 @@ test('account list mutations and credential rotation use generated SDK contracts
     rpmLimit: '60',
     status: 'active',
     mockEnabled: false,
+    billingEnabled: false,
+    organizationId: '42',
     apiKey: 'secret-token',
     memberships: [
       { groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
@@ -681,8 +686,11 @@ test('account list mutations and credential rotation use generated SDK contracts
   assert.equal(created.accountName, 'OpenAI Backup');
   assert.equal(created.contractCostMultiplier, '1.2');
   assert.equal(created.mockEnabled, false);
+  assert.equal(created.billingEnabled, false);
+  assert.equal(created.organizationId, '42');
 
   await service.updateAccount('acc-1', '3', { contractCostMultiplier: '1.25', apiKey: 'rotated-secret' });
+  await service.updateAccount('acc-1', '3', { billingEnabled: true });
   const methods = await service.listSupplierAuthMethods('sup-1');
   await service.deleteAccount('acc-1', '3');
 
@@ -690,6 +698,8 @@ test('account list mutations and credential rotation use generated SDK contracts
   assert.equal(calls[0][0], 'accounts.create');
   assert.match(String(calls[0][2].idempotencyKey), /^create-upstream-account-/u);
   assert.equal(calls[0][1].apiKey, 'secret-token');
+  assert.equal(calls[0][1].billingEnabled, false);
+  assert.equal(calls[0][1].organizationId, '42');
   assert.deepEqual(calls[0][1].memberships, [
     { groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
     { groupId: 'grp-2', supportedModels: [] },
@@ -697,7 +707,8 @@ test('account list mutations and credential rotation use generated SDK contracts
   assert.deepEqual(calls[1], ['accounts.update', 'acc-1', { contractCostMultiplier: '1.25' }, { ifMatch: '3' }]);
   assert.deepEqual(calls[2], ['accountCredentials.create', 'acc-1', { credentialName: 'primary', secret: 'rotated-secret', priority: 100 }, calls[2][3]]);
   assert.match(String(calls[2][3].idempotencyKey), /^create-upstream-account-credential-/u);
-  assert.deepEqual(calls.slice(3), [
+  assert.deepEqual(calls[3], ['accounts.update', 'acc-1', { billingEnabled: true }, { ifMatch: '3' }]);
+  assert.deepEqual(calls.slice(4), [
     ['supplierAuthMethods.list', 'sup-1'],
     ['accounts.delete', 'acc-1', { ifMatch: '3' }],
   ]);

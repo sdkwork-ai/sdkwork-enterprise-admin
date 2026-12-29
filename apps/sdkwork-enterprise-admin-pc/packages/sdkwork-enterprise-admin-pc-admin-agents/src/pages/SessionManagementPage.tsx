@@ -97,6 +97,7 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
   const [memberOptions, setMemberOptions] = useState<readonly OrganizationMember[]>([]);
   const [ownerNames, setOwnerNames] = useState<ReadonlyMap<string, OrganizationMember>>(new Map());
+  const requestedOwnerIds = useRef(new Set<string>());
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<Issue | null>(null);
   const [membersRevision, setMembersRevision] = useState(0);
@@ -325,9 +326,15 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
     const ids = [...new Set(
       sessions
         .map((session) => session.ownerUserId)
-        .filter((id): id is string => id !== null && id.trim().length > 0 && !ownerNames.has(id)),
+        .filter((id): id is string => (
+          id !== null
+          && id.trim().length > 0
+          && !ownerNames.has(id)
+          && !requestedOwnerIds.current.has(id)
+        )),
     )];
     if (ids.length === 0) return undefined;
+    for (const id of ids) requestedOwnerIds.current.add(id);
     let active = true;
     void (async () => {
       const collected = new Map<string, OrganizationMember>();
@@ -345,7 +352,17 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
         for (const member of result.items) collected.set(member.id, member);
       }
       if (active && collected.size > 0) {
-        setOwnerNames((current) => new Map([...current, ...collected]));
+        setOwnerNames((current) => {
+          let changed = false;
+          const next = new Map(current);
+          for (const [id, member] of collected) {
+            if (!next.has(id)) {
+              next.set(id, member);
+              changed = true;
+            }
+          }
+          return changed ? next : current;
+        });
       }
     })().catch(() => undefined);
     return () => { active = false; };

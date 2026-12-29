@@ -72,7 +72,7 @@ const OPTIMIZE_DEPS_INCLUDE = [
   '@sdkwork/utils',
 ] as const;
 
-const WORKSPACE_SDK_SOURCE_DIRS = ['src', 'generated', 'composed'] as const;
+const WORKSPACE_SDK_SOURCE_DIRS = ['src', 'generated', 'composed', 'dist'] as const;
 const WORKSPACE_SDK_SOURCE_FILE_PATTERN = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json)$/u;
 const OPTIMIZE_DEPS_FINGERPRINT_FILE = 'sdkwork-linked-sdk-sources.fingerprint';
 
@@ -81,7 +81,6 @@ function collectWorkspaceSdkFiles(root: string, relativeDir: string, files: stri
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (
       entry.name === 'node_modules'
-      || entry.name === 'dist'
       || entry.name === '.git'
       || entry.name === 'target'
     ) {
@@ -160,10 +159,40 @@ function writeWorkspaceSdkSourceFingerprint(fingerprint: string): void {
   }
 }
 
+function resolveWorkspaceSdkWatchRoots(): string[] {
+  const roots: string[] = [];
+  for (const packageName of OPTIMIZE_DEPS_INCLUDE) {
+    if (!packageName.startsWith('@sdkwork/')) continue;
+    const entry = join(APP_DIR, 'node_modules', packageName);
+    if (!existsSync(entry)) continue;
+    let real: string;
+    try {
+      real = realpathSync(entry);
+    } catch {
+      continue;
+    }
+    for (const sourceDir of WORKSPACE_SDK_SOURCE_DIRS) {
+      const root = join(real, sourceDir);
+      if (existsSync(root)) roots.push(root);
+    }
+  }
+  return roots;
+}
+
+const WORKSPACE_SDK_RESTART_DEBOUNCE_MS = 500;
+
 /**
  * The fingerprint marker is written only once the dev server is actually
  * created, so every config resolution during that startup still forces the
  * fresh pre-bundle. A later start sees the marker and reuses the valid cache.
+ *
+ * A long-running server also watches the linked SDK source roots: Vite only
+ * rebuilds its pre-bundle on startup (or lockfile/config change), so a sibling
+ * SDK regenerated while the server is running would otherwise leave the stale
+ * pre-bundle in place (missing a new API namespace such as
+ * `knowledge.documents`) and the console would fail at composition until the
+ * server is restarted manually. When the fingerprint changes, restart the dev
+ * server once so the next config resolution forces a fresh pre-bundle.
  */
 function createWorkspaceSdkOptimizeDepsRefreshPlugin(
   refresh: boolean,
@@ -172,8 +201,56 @@ function createWorkspaceSdkOptimizeDepsRefreshPlugin(
   return {
     name: 'sdkwork-refresh-linked-sdk-optimize-deps',
     apply: 'serve',
-    configureServer() {
+    configureServer(server) {
       if (refresh) writeWorkspaceSdkSourceFingerprint(fingerprint);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let restarting = false;
+      const scheduleCheck = (): void => {
+        if (restarting) return;
+        if (timer !== undefined) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (restarting) return;
+          let nextFingerprint: string;
+          try {
+            nextFingerprint = workspaceSdkSourceFingerprint(
+              OPTIMIZE_DEPS_INCLUDE.filter((specifier) => specifier.startsWith('@sdkwork/')),
+            );
+          } catch {
+            return;
+          }
+          if (nextFingerprint === readWorkspaceSdkSourceFingerprint()) return;
+          restarting = true;
+          void server.restart().catch(() => {
+            restarting = false;
+          });
+        }, WORKSPACE_SDK_RESTART_DEBOUNCE_MS);
+      };
+      const onSdkSourceChange = (file: string): void => {
+        if (!WORKSPACE_SDK_SOURCE_FILE_PATTERN.test(file)) return;
+        scheduleCheck();
+      };
+      const watchRoots = resolveWorkspaceSdkWatchRoots();
+      for (const root of watchRoots) {
+        server.watcher.add(root);
+      }
+      server.watcher.on('add', onSdkSourceChange);
+      server.watcher.on('change', onSdkSourceChange);
+      server.watcher.on('unlink', onSdkSourceChange);
+      const stopWatching = (): void => {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        server.watcher.off('add', onSdkSourceChange);
+        server.watcher.off('change', onSdkSourceChange);
+        server.watcher.off('unlink', onSdkSourceChange);
+        for (const root of watchRoots) {
+          server.watcher.unwatch(root);
+        }
+      };
+      server.httpServer?.once('close', stopWatching);
+      server.ws?.on?.('server:restart', stopWatching);
     },
   };
 }
@@ -530,18 +607,9 @@ export default defineConfig(({ command, mode }) => {
             if (normalizedId.includes('/sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry/')) {
               return 'sdkwork-credential-entry';
             }
-            if (normalizedId.includes('/sdkwork-iam/apps/')) return 'sdkwork-iam-auth';
-            if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-app-sdk/')) return 'sdkwork-iam-app-sdk';
-            if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-backend-sdk/')) return 'sdkwork-iam-backend-sdk';
-            if (normalizedId.includes('/sdkwork-messaging/')) return 'sdkwork-messaging';
-            if (normalizedId.includes('/sdkwork-settings/')) return 'sdkwork-settings-backend-sdk';
-            if (normalizedId.includes('/sdkwork-agents/')) return 'sdkwork-agents-backend-sdk';
-            if (normalizedId.includes('/sdkwork-drive/')) return 'sdkwork-drive';
-            if (normalizedId.includes('/sdkwork-appbase/')) return 'sdkwork-appbase';
-            if (
-              normalizedId.includes('/sdkwork-sdk-commons/')
-              || normalizedId.includes('/sdkwork-utils/')
-            ) return 'sdkwork-shared';
+            // Every other module stays with its dynamic import owner so a lazy
+            // route or admin feature never sweeps sibling SDK/auth/UI modules
+            // into the entry graph (or into one giant catch-all chunk).
             return undefined;
           },
         },

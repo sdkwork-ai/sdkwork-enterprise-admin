@@ -174,6 +174,32 @@ describe('enterprise order workspace', () => {
     expect(screen.getByText(/user-admin/u)).toBeTruthy();
   });
 
+  it('resets the order event page to one without an extra read when another order opens', async () => {
+    const service = createService();
+    service.listEnterpriseOrders.mockResolvedValue(pageResult([activeOrder, pendingOrder]));
+    service.listOrderEvents.mockResolvedValue({ items: [...orderEvents], total: 30, page: 1, pageSize: 20 });
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: orderEn.viewDetails })[0]!);
+    const drawer = await screen.findByRole('dialog');
+    await waitFor(() => expect(service.listOrderEvents).toHaveBeenLastCalledWith(
+      activeOrder.id, activeOrder.applicationId, { page: 1, pageSize: 20 },
+    ));
+    fireEvent.click(within(drawer).getByRole('button', { name: orderEn.nextPage }));
+    await waitFor(() => expect(service.listOrderEvents).toHaveBeenLastCalledWith(
+      activeOrder.id, activeOrder.applicationId, { page: 2, pageSize: 20 },
+    ));
+    fireEvent.click(within(drawer).getAllByRole('button', { name: orderEn.close })[0]!);
+
+    service.listOrderEvents.mockClear();
+    fireEvent.click(screen.getAllByRole('button', { name: orderEn.viewDetails })[1]!);
+    await waitFor(() => expect(service.listOrderEvents).toHaveBeenCalledWith(
+      pendingOrder.id, pendingOrder.applicationId, { page: 1, pageSize: 20 },
+    ));
+    expect(service.listOrderEvents).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels a pending order with an optional reason and reloads the server page', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockResolvedValue(pageResult([pendingOrder]));

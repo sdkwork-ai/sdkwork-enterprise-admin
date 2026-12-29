@@ -9,6 +9,7 @@ import {
   type PublishedApplication,
 } from '../services/enterpriseAdminApplicationsService.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
+import { useCursorPaging } from '../hooks/useCursorPaging.ts';
 
 export type ApplicationPublicMarketKind = 'listing' | 'category' | 'featuredSlot' | 'collection';
 
@@ -121,8 +122,8 @@ export function ApplicationPublicMarketDialog({
   const describeErrorRef = useRef(describeError);
   describeErrorRef.current = describeError;
   const [keyword, setKeyword] = useState('');
-  const [page, setPage] = useState(1);
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null]);
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [revision, setRevision] = useState(0);
   const [rows, setRows] = useState<readonly PublicRow[] | null>(null);
   const [pageInfo, setPageInfo] = useState<{
@@ -136,13 +137,25 @@ export function ApplicationPublicMarketDialog({
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const busy = importing;
+  const paging = useCursorPaging(`${kind}\u0000${appliedKeyword}`);
+  const cursor = paging.cursor;
+  const page = paging.page;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    const trimKeyword = keyword.trim();
-    const cursor = cursors[page - 1] ?? null;
+    const trimKeyword = appliedKeyword;
     const load = kind === 'listing'
       ? service.listPublicMarketApplications({
         pageSize: PAGE_SIZE,
@@ -211,7 +224,7 @@ export function ApplicationPublicMarketDialog({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [cursors, kind, keyword, locale, messages, page, revision, service]);
+  }, [appliedKeyword, cursor, kind, locale, messages, revision, service]);
 
   // Every public-market list endpoint applies the keyword server-side over the
   // tenant-global public tier; the returned page is rendered as-is.
@@ -336,13 +349,13 @@ export function ApplicationPublicMarketDialog({
 
   const goNext = (): void => {
     if (busy || loading || !pageInfo.hasMore || pageInfo.nextCursor === null) return;
-    const nextCursor = pageInfo.nextCursor;
-    setCursors((current) => {
-      const next = [...current];
-      next[page] = nextCursor;
-      return next;
-    });
-    setPage((value) => value + 1);
+    paging.goNext(pageInfo.nextCursor);
+  };
+
+  const clearSearch = (): void => {
+    appliedKeywordRef.current = '';
+    setKeyword('');
+    setAppliedKeyword('');
   };
 
   const columnCount = 6;
@@ -363,10 +376,10 @@ export function ApplicationPublicMarketDialog({
             disabled={busy}
             placeholder={messages.search}
             aria-label={messages.search}
-            onChange={(event) => { setKeyword(event.target.value); setPage(1); setCursors([null]); }}
+            onChange={(event) => { setKeyword(event.target.value); }}
           />
           {keyword ? (
-            <button type="button" aria-label={messages.resetFilters} disabled={busy} onClick={() => { setKeyword(''); setPage(1); setCursors([null]); }}>×</button>
+            <button type="button" aria-label={messages.resetFilters} disabled={busy} onClick={clearSearch}>×</button>
           ) : null}
         </label>
         {importError !== null ? <div className="ea-message is-error" role="alert"><p>{importError}</p></div> : null}
@@ -409,8 +422,8 @@ export function ApplicationPublicMarketDialog({
                 <tr>
                   <td colSpan={columnCount}>
                     <div className="ea-table-state">
-                      <strong>{keyword.trim().length > 0 ? messages.noResults : emptyText}</strong>
-                      {keyword.trim().length === 0 ? <p>{emptyHint}</p> : null}
+                      <strong>{appliedKeyword.length > 0 ? messages.noResults : emptyText}</strong>
+                      {appliedKeyword.length === 0 ? <p>{emptyHint}</p> : null}
                     </div>
                   </td>
                 </tr>
@@ -467,7 +480,7 @@ export function ApplicationPublicMarketDialog({
             {` · ${formatText(messages.publicMarketPageOf, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}`}
           </span>
           <span className="ea-toolbar-spacer" />
-          <button className="ea-button" type="button" disabled={busy || loading || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
+          <button className="ea-button" type="button" disabled={busy || loading || page <= 1} onClick={() => paging.goPrevious()}>{messages.previousPage}</button>
           <button className="ea-button" type="button" disabled={busy || loading || !pageInfo.hasMore || pageInfo.nextCursor === null} onClick={goNext}>{messages.nextPage}</button>
           <button className="ea-button is-primary" type="submit" disabled={busy || loading || selectedKeys.length === 0}>
             {busy ? messages.publicMarketImporting : messages.publicMarketImportSelected}

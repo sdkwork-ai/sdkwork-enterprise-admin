@@ -675,6 +675,33 @@ test("session service exposes the account-scope policy through the runtime resou
   });
 });
 
+test("concurrent account-scope policy reads share one in-flight runtime request", async () => {
+  const harness = createHarness();
+  let reads = 0;
+  let release = () => {};
+  const gate = new Promise((resolve) => { release = resolve; });
+  harness.client.system.iam.runtime.retrieve = async () => {
+    reads += 1;
+    await gate;
+    return {
+      accountScopePolicy: {
+        personalLoginEnabled: true,
+        enterpriseLoginEnabled: false,
+      },
+    };
+  };
+  const first = harness.service.getAccountScopePolicy();
+  const second = harness.service.getAccountScopePolicy();
+  release();
+  const [firstPolicy, secondPolicy] = await Promise.all([first, second]);
+  assert.equal(reads, 1);
+  assert.deepEqual(firstPolicy, secondPolicy);
+  assert.equal(firstPolicy?.enterpriseLoginEnabled, false);
+
+  await harness.service.getAccountScopePolicy();
+  assert.equal(reads, 2);
+});
+
 test("password reset requests and resets go through the generated IAM app SDK", async () => {
   const harness = createHarness();
   const resetRequests = [];

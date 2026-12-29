@@ -206,28 +206,31 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
     }
   }, [uploadPort]);
 
+  const coverImageUri = config?.coverImage;
+  const screenshotUris = config?.screenshots;
+
   useEffect(() => {
-    if (config === null) return;
+    if (coverImageUri === undefined) return;
     let cancelled = false;
-    void resolveImagePreview(config.coverImage).then((url) => {
+    void resolveImagePreview(coverImageUri).then((url) => {
       if (!cancelled) setCoverPreview(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [config, resolveImagePreview]);
+  }, [coverImageUri, resolveImagePreview]);
 
   useEffect(() => {
-    if (config === null) return;
+    if (screenshotUris === undefined) return;
     let cancelled = false;
-    void Promise.all(config.screenshots.map(async (uri) => [uri, await resolveImagePreview(uri)] as const))
+    void Promise.all(screenshotUris.map(async (uri) => [uri, await resolveImagePreview(uri)] as const))
       .then((entries) => {
         if (!cancelled) setScreenshotPreviews(Object.fromEntries(entries));
       });
     return () => {
       cancelled = true;
     };
-  }, [config, resolveImagePreview]);
+  }, [resolveImagePreview, screenshotUris]);
 
   useEffect(() => {
     previewEndRef.current?.scrollIntoView({ block: 'nearest' });

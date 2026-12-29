@@ -224,6 +224,29 @@ describe('admin application center page', () => {
     });
   });
 
+  it('resets to page one and issues one list read when the kind filter changes from a later page', async () => {
+    const listApps = vi.fn(async (query: EnterpriseAdminAppCenterQuery): Promise<EnterpriseAdminAppCenterPage> => ({
+      ...pageOf(),
+      page: query.page,
+      hasMore: query.page === 1,
+    }));
+    const service = createService({ listApps });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(listApps).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+
+    listApps.mockClear();
+    fireEvent.change(screen.getByLabelText('Application type'), { target: { value: 'WECHAT_MINIPROGRAM' } });
+
+    await waitFor(() => {
+      const last = listApps.mock.calls.at(-1)?.[0];
+      expect(last).toMatchObject({ appKind: 'WECHAT_MINIPROGRAM', page: 1 });
+    });
+    expect(listApps).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the payment settings dialog and shows the payment identity and bound merchants', async () => {
     const service = createService();
     render(<AdminAppCenterPage service={service} locale="en-US" />);
@@ -410,7 +433,8 @@ describe('admin application center page', () => {
   });
 
   it('switches provider and offers identity registration for an unregistered provider', async () => {
-    const service = createService();
+    const listPaymentMethods = vi.fn(async (): Promise<readonly PaymentMethod[]> => [wechatJsapi, wechatH5, alipayQr]);
+    const service = createService({ listPaymentMethods });
     render(<AdminAppCenterPage service={service} locale="en-US" />);
     await screen.findByText('Enterprise Portal');
 
@@ -422,6 +446,7 @@ describe('admin application center page', () => {
 
     expect(await within(dialog).findByText('Register the application payment identity')).toBeTruthy();
     expect(within(dialog).getByPlaceholderText('Alipay Open Platform App ID')).toBeTruthy();
+    expect(listPaymentMethods).toHaveBeenCalledTimes(1);
   });
 
   it('shows the empty merchant state and navigates to payment configuration', async () => {

@@ -93,7 +93,8 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
   const [seatsLoading, setSeatsLoading] = useState(false);
   const [seatsError, setSeatsError] = useState<SeatError | null>(null);
   const [policyKeyword, setPolicyKeyword] = useState('');
-  const debouncedPolicyKeyword = useDebouncedValue(policyKeyword.trim());
+  const [appliedPolicyKeyword, setAppliedPolicyKeyword] = useState('');
+  const appliedPolicyKeywordRef = useRef('');
   const [policyTypeFilter, setPolicyTypeFilter] = useState<SeatPolicyTypeFilter>('all');
   const [selectedPolicies, setSelectedPolicies] = useState<ReadonlyMap<string, IamEnterpriseSeatPolicy>>(new Map());
   const [policyPage, setPolicyPage] = useState(1);
@@ -104,7 +105,8 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
   const [policyCatalogError, setPolicyCatalogError] = useState<SeatError | null>(null);
   const [policiesError, setPoliciesError] = useState<SeatError | null>(null);
   const [blacklistKeyword, setBlacklistKeyword] = useState('');
-  const debouncedBlacklistKeyword = useDebouncedValue(blacklistKeyword.trim());
+  const [appliedBlacklistKeyword, setAppliedBlacklistKeyword] = useState('');
+  const appliedBlacklistKeywordRef = useRef('');
   const [selectedBlacklistEntries, setSelectedBlacklistEntries] = useState<ReadonlyMap<string, IamEnterpriseSeatBlacklistEntry>>(new Map());
   const [blacklistExporting, setBlacklistExporting] = useState(false);
   const [blacklistPage, setBlacklistPage] = useState(1);
@@ -122,6 +124,30 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
   const seatsRequest = useRef(0);
   const policiesRequest = useRef(0);
   const blacklistRequest = useRef(0);
+  const policiesLoadedKey = useRef('');
+  const blacklistLoadedKey = useRef('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = policyKeyword.trim();
+      if (next === appliedPolicyKeywordRef.current) return;
+      appliedPolicyKeywordRef.current = next;
+      setAppliedPolicyKeyword(next);
+      setPolicyPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [policyKeyword]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = blacklistKeyword.trim();
+      if (next === appliedBlacklistKeywordRef.current) return;
+      appliedBlacklistKeywordRef.current = next;
+      setAppliedBlacklistKeyword(next);
+      setBlacklistPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [blacklistKeyword]);
 
   const selectedOrder = ordersAll.find((order) => order.id === orderId) ?? null;
   const hasManagePermission = permissionScopes.some((scope) => permissionMatches(scope, resolveIamBackendOperationPermission('iam.enterpriseOrders.update') ?? 'iam.enterprise_orders.manage'));
@@ -150,6 +176,8 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
     setSelectedBlacklistEntries(new Map());
     setRevision((value) => value + 1);
     setOrderRevision((value) => value + 1);
+    policiesLoadedKey.current = '';
+    blacklistLoadedKey.current = '';
   }, []);
 
   useEffect(() => {
@@ -213,15 +241,19 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
     const request = ++policiesRequest.current;
     setPoliciesLoading(false);
     setPoliciesError(null);
-    setPolicies(null);
     if (tenantId === null || orderId.length === 0 || view !== 'policies') return;
+    const loadKey = `${tenantId}:${orderId}:${policyPage}:${policyPageSize}:${appliedPolicyKeyword}:${revision}`;
+    if (policiesLoadedKey.current === loadKey) return;
     setPoliciesLoading(true);
-    void service.listSeatPolicies(tenantId, orderId, { page: policyPage, pageSize: policyPageSize, ...(debouncedPolicyKeyword ? { keyword: debouncedPolicyKeyword } : {}) }).then((next) => {
-      if (request === policiesRequest.current) setPolicies(next);
+    setPolicies(null);
+    void service.listSeatPolicies(tenantId, orderId, { page: policyPage, pageSize: policyPageSize, ...(appliedPolicyKeyword ? { keyword: appliedPolicyKeyword } : {}) }).then((next) => {
+      if (request !== policiesRequest.current) return;
+      setPolicies(next);
+      policiesLoadedKey.current = loadKey;
     }).catch((reason: unknown) => {
       if (request === policiesRequest.current) setPoliciesError({ reason });
     }).finally(() => { if (request === policiesRequest.current) setPoliciesLoading(false); });
-  }, [debouncedPolicyKeyword, orderId, policyPage, policyPageSize, policiesRequest, revision, service, tenantId, view]);
+  }, [appliedPolicyKeyword, orderId, policyPage, policyPageSize, policiesRequest, revision, service, tenantId, view]);
 
   useEffect(() => {
     let current = true;
@@ -251,15 +283,19 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
     const request = ++blacklistRequest.current;
     setBlacklistLoading(false);
     setBlacklistError(null);
-    setBlacklist(null);
     if (tenantId === null || orderId.length === 0 || view !== 'blacklist') return;
+    const loadKey = `${tenantId}:${orderId}:${blacklistPage}:${blacklistPageSize}:${appliedBlacklistKeyword}:${revision}`;
+    if (blacklistLoadedKey.current === loadKey) return;
     setBlacklistLoading(true);
-    void service.listSeatBlacklist(tenantId, orderId, { page: blacklistPage, pageSize: blacklistPageSize, ...(debouncedBlacklistKeyword ? { keyword: debouncedBlacklistKeyword } : {}) }).then((next) => {
-      if (request === blacklistRequest.current) setBlacklist(next);
+    setBlacklist(null);
+    void service.listSeatBlacklist(tenantId, orderId, { page: blacklistPage, pageSize: blacklistPageSize, ...(appliedBlacklistKeyword ? { keyword: appliedBlacklistKeyword } : {}) }).then((next) => {
+      if (request !== blacklistRequest.current) return;
+      setBlacklist(next);
+      blacklistLoadedKey.current = loadKey;
     }).catch((reason: unknown) => {
       if (request === blacklistRequest.current) setBlacklistError({ reason });
     }).finally(() => { if (request === blacklistRequest.current) setBlacklistLoading(false); });
-  }, [blacklistPage, blacklistPageSize, blacklistRequest, debouncedBlacklistKeyword, orderId, revision, service, tenantId, view]);
+  }, [appliedBlacklistKeyword, blacklistPage, blacklistPageSize, blacklistRequest, orderId, revision, service, tenantId, view]);
 
   useEffect(() => {
     let current = true;
@@ -342,9 +378,9 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
 
   const policiesLocalMode = policyTypeFilter !== 'all';
   const filteredPolicies = useMemo(() => {
-    const term = debouncedPolicyKeyword.toLowerCase();
+    const term = appliedPolicyKeyword.toLowerCase();
     return allPolicies.filter((policy) => policy.allocationType === policyTypeFilter && (term.length === 0 || policy.departmentName.toLowerCase().includes(term)));
-  }, [allPolicies, debouncedPolicyKeyword, policyTypeFilter]);
+  }, [allPolicies, appliedPolicyKeyword, policyTypeFilter]);
   const displayedPolicies: IamPageResult<IamEnterpriseSeatPolicy> | null = policiesLocalMode
     ? { items: filteredPolicies.slice((policyPage - 1) * policyPageSize, policyPage * policyPageSize), total: filteredPolicies.length, page: policyPage, pageSize: policyPageSize }
     : policies;
@@ -384,13 +420,19 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
   const selectOrder = (nextOrderId: string): void => {
     setOrderId(nextOrderId);
     setView('members');
+    policiesLoadedKey.current = '';
+    blacklistLoadedKey.current = '';
     setPage(1);
     setPolicyPage(1);
     setBlacklistPage(1);
     setMethodFilter('all');
+    appliedPolicyKeywordRef.current = '';
     setPolicyKeyword('');
+    setAppliedPolicyKeyword('');
     setPolicyTypeFilter('all');
+    appliedBlacklistKeywordRef.current = '';
     setBlacklistKeyword('');
+    setAppliedBlacklistKeyword('');
     setSelectedSeats(new Map());
     setSelectedPolicies(new Map());
     setSelectedBlacklistEntries(new Map());
@@ -528,7 +570,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
       const collected: IamEnterpriseSeatBlacklistEntry[] = [];
       let nextPage = 1;
       for (;;) {
-        const result = await service.listSeatBlacklist(tenantId, selectedOrder.id, { page: nextPage, pageSize: COLLECT_PAGE_SIZE, ...(debouncedBlacklistKeyword ? { keyword: debouncedBlacklistKeyword } : {}) });
+        const result = await service.listSeatBlacklist(tenantId, selectedOrder.id, { page: nextPage, pageSize: COLLECT_PAGE_SIZE, ...(appliedBlacklistKeyword ? { keyword: appliedBlacklistKeyword } : {}) });
         collected.push(...result.items);
         if (result.items.length === 0 || collected.length >= result.total) break;
         nextPage += 1;
@@ -640,7 +682,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
           <button className="ea-icon-button" type="button" aria-label={messages.backToSeats} onClick={() => setView('members')}>‹</button>
           <div><h3>{messages.blacklistTitle}</h3><p>{messages.blacklistHint}</p></div>
         </div>
-        <SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManageOrders} canExport={canExport} exporting={blacklistExporting} keyword={blacklistKeyword} selectedEntryIds={new Set(selectedBlacklistEntries.keys())} onKeyword={(value) => { setBlacklistKeyword(value); setBlacklistPage(1); }} onToggleEntry={(entry, selected) => setSelectedBlacklistEntries((current) => { const next = new Map(current); if (selected) next.set(entry.id, entry); else next.delete(entry.id); return next; })} onTogglePageEntries={(selected) => setSelectedBlacklistEntries((current) => { const next = new Map(current); for (const entry of blacklist?.items ?? []) { if (selected) next.set(entry.id, entry); else next.delete(entry.id); } return next; })} onBatchRemove={() => openDialog({ kind: 'batchRemoveBlacklist', entries: [...selectedBlacklistEntries.values()] })} onExport={() => void exportBlacklist()} onRetry={refresh} onPage={setBlacklistPage} onPageSize={(size) => { setBlacklistPageSize(size); setBlacklistPage(1); }} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => openDialog({ kind: 'removeBlacklist', entry })} />
+        <SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManageOrders} canExport={canExport} exporting={blacklistExporting} keyword={blacklistKeyword} selectedEntryIds={new Set(selectedBlacklistEntries.keys())} onKeyword={(value) => setBlacklistKeyword(value)} onToggleEntry={(entry, selected) => setSelectedBlacklistEntries((current) => { const next = new Map(current); if (selected) next.set(entry.id, entry); else next.delete(entry.id); return next; })} onTogglePageEntries={(selected) => setSelectedBlacklistEntries((current) => { const next = new Map(current); for (const entry of blacklist?.items ?? []) { if (selected) next.set(entry.id, entry); else next.delete(entry.id); } return next; })} onBatchRemove={() => openDialog({ kind: 'batchRemoveBlacklist', entries: [...selectedBlacklistEntries.values()] })} onExport={() => void exportBlacklist()} onRetry={refresh} onPage={setBlacklistPage} onPageSize={(size) => { setBlacklistPageSize(size); setBlacklistPage(1); }} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => openDialog({ kind: 'removeBlacklist', entry })} />
       </> : null}
 
       {selectedOrder !== null && view !== 'blacklist' ? <>
@@ -668,7 +710,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
             onBlacklistTab={() => setView('blacklist')}
             onAssign={() => openDialog({ kind: 'assignChoose' })} onExport={() => void exportMembers()}
           /></div> : null}
-        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={displayedPolicies} loading={policiesLocalMode ? policyCatalogLoading : policiesLoading} error={policiesLocalMode ? policyCatalogErrorText : policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManageOrders} departmentMemberCounts={departmentMemberCounts} addDisabled={policyCatalogLoading || policyCatalogError !== null} keyword={policyKeyword} typeFilter={policyTypeFilter} selectedPolicyIds={new Set(selectedPolicies.keys())} onKeyword={(value) => { setPolicyKeyword(value); setPolicyPage(1); }} onTypeFilter={(filter) => { setPolicyTypeFilter(filter); setPolicyPage(1); }} onTogglePolicy={(policy, selected) => setSelectedPolicies((current) => { const next = new Map(current); if (selected) next.set(policy.id, policy); else next.delete(policy.id); return next; })} onTogglePagePolicies={(selected) => setSelectedPolicies((current) => { const next = new Map(current); for (const policy of displayedPolicies?.items ?? []) { if (selected) next.set(policy.id, policy); else next.delete(policy.id); } return next; })} onBatchDelete={() => openDialog({ kind: 'batchDeletePolicies', policies: [...selectedPolicies.values()] })} onRetry={refresh} onPage={setPolicyPage} onPageSize={(size) => { setPolicyPageSize(size); setPolicyPage(1); }} onAdd={() => openDialog({ kind: 'policy', policy: null })} onManage={(policy) => { applyMethodFilter(policy.allocationType === 'auto' ? 'department_auto' : 'department_login'); setView('members'); }} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
+        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={displayedPolicies} loading={policiesLocalMode ? policyCatalogLoading : policiesLoading} error={policiesLocalMode ? policyCatalogErrorText : policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManageOrders} departmentMemberCounts={departmentMemberCounts} addDisabled={policyCatalogLoading || policyCatalogError !== null} keyword={policyKeyword} typeFilter={policyTypeFilter} selectedPolicyIds={new Set(selectedPolicies.keys())} onKeyword={(value) => setPolicyKeyword(value)} onTypeFilter={(filter) => { setPolicyTypeFilter(filter); setPolicyPage(1); }} onTogglePolicy={(policy, selected) => setSelectedPolicies((current) => { const next = new Map(current); if (selected) next.set(policy.id, policy); else next.delete(policy.id); return next; })} onTogglePagePolicies={(selected) => setSelectedPolicies((current) => { const next = new Map(current); for (const policy of displayedPolicies?.items ?? []) { if (selected) next.set(policy.id, policy); else next.delete(policy.id); } return next; })} onBatchDelete={() => openDialog({ kind: 'batchDeletePolicies', policies: [...selectedPolicies.values()] })} onRetry={refresh} onPage={setPolicyPage} onPageSize={(size) => { setPolicyPageSize(size); setPolicyPage(1); }} onAdd={() => openDialog({ kind: 'policy', policy: null })} onManage={(policy) => { applyMethodFilter(policy.allocationType === 'auto' ? 'department_auto' : 'department_login'); setView('members'); }} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
         </div>
       </> : null}
 

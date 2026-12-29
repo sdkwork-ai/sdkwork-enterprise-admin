@@ -15,6 +15,8 @@ export function BulkActionBar({
   messages,
   onEnable,
   onDisable,
+  onEnableAll,
+  onDisableAll,
   onDelete,
 }: {
   readonly selectedCount: number;
@@ -22,6 +24,8 @@ export function BulkActionBar({
   readonly messages: ModelsPageMessages;
   readonly onEnable: () => void;
   readonly onDisable: () => void;
+  readonly onEnableAll?: () => void;
+  readonly onDisableAll?: () => void;
   readonly onDelete?: () => void;
 }) {
   const disabled = busy || selectedCount === 0;
@@ -30,6 +34,16 @@ export function BulkActionBar({
       <span className="ea-bulk-action-count">
         {interpolate(messages.bulkSelectedCount, { count: selectedCount })}
       </span>
+      {onEnableAll === undefined ? null : (
+        <button className="ea-button" type="button" disabled={busy} onClick={onEnableAll}>
+          {messages.enableAll}
+        </button>
+      )}
+      {onDisableAll === undefined ? null : (
+        <button className="ea-button" type="button" disabled={busy} onClick={onDisableAll}>
+          {messages.disableAll}
+        </button>
+      )}
       <button className="ea-button" type="button" disabled={disabled} onClick={onEnable}>
         {messages.bulkEnable}
       </button>

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { showSuccessToast, type ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import { knowledgeMessages, type KnowledgeMessages } from '../i18n.ts';
+import { KnowledgeSpaceDetailDialog } from './KnowledgeSpaceDetailDialog.tsx';
 import './memories.css';
 import {
   EnterpriseAdminKnowledgeServiceError,
   KNOWLEDGE_DEFAULT_PROVIDER_IMPLEMENTATION_ID,
   type EnterpriseAdminKnowledgeService,
+  type KnowledgeMemberDirectory,
   type KnowledgeProviderCredentialReference,
   type KnowledgeProviderCredentialRotationState,
   type KnowledgeProviderDefault,
@@ -19,6 +21,7 @@ import {
 export interface KnowledgeBasesPageProps {
   readonly service: EnterpriseAdminKnowledgeService;
   readonly locale: ConsoleLocale;
+  readonly memberDirectory?: KnowledgeMemberDirectory;
 }
 
 type LoadState =
@@ -27,6 +30,10 @@ type LoadState =
   | { readonly status: 'error'; readonly reason: unknown };
 
 const PAGE_SIZE = 20;
+const KNOWLEDGE_DEFAULT_AVATAR = '📘';
+const KNOWLEDGE_AVATAR_OPTIONS: readonly string[] = [
+  '📘', '📗', '📕', '📙', '📓', '📁', '🌟', '🚀', '💡', '🔥', '⚙️', '📊',
+];
 const KNOWLEDGE_SCOPES: readonly KnowledgeSpaceScope[] = ['personal', 'team', 'public', 'enterprise'];
 type KnowledgeBasesTab = KnowledgeSpaceScope | 'settings';
 const KNOWLEDGE_TABS: readonly KnowledgeBasesTab[] = [...KNOWLEDGE_SCOPES, 'settings'];
@@ -150,6 +157,7 @@ function CreateKnowledgeSpaceDialog({ service, scope, messages, onClose, onCreat
   closeRef.current = onClose;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [icon, setIcon] = useState(KNOWLEDGE_DEFAULT_AVATAR);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(busy);
   busyRef.current = busy;
@@ -209,6 +217,7 @@ function CreateKnowledgeSpaceDialog({ service, scope, messages, onClose, onCreat
       await service.createSpace({
         name: name.trim(),
         ...(description.trim().length > 0 ? { description: description.trim() } : {}),
+        icon,
         scope,
       });
       onCreated();
@@ -254,6 +263,27 @@ function CreateKnowledgeSpaceDialog({ service, scope, messages, onClose, onCreat
               <span>{messages.description}</span>
               <textarea value={description} rows={4} disabled={busy} placeholder={messages.kbDescriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} />
             </label>
+            <div className="ea-form-field ea-knowledge-avatar-field">
+              <span>{messages.kbAvatar}</span>
+              <div className="ea-knowledge-avatar-picker">
+                <span className="ea-knowledge-avatar ea-knowledge-avatar-preview" aria-hidden="true">{icon}</span>
+                <div className="ea-knowledge-avatar-options" role="group" aria-label={messages.kbAvatarSelectLabel}>
+                  {KNOWLEDGE_AVATAR_OPTIONS.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`ea-knowledge-avatar-option${option === icon ? ' is-selected' : ''}`}
+                      aria-label={`${messages.kbAvatarSelectLabel}: ${option}`}
+                      aria-pressed={option === icon}
+                      disabled={busy}
+                      onClick={() => setIcon(option)}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
           <footer className="ea-drawer-footer">
             <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
@@ -877,27 +907,85 @@ function KnowledgeSettingsPanel({ service, messages }: {
   );
 }
 
-export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps) {
+export function KnowledgeBasesPage({ service, locale, memberDirectory }: KnowledgeBasesPageProps) {
   const messages = knowledgeMessages(locale);
   const [activeTab, setActiveTab] = useState<KnowledgeBasesTab>('personal');
+  const [settingsVisited, setSettingsVisited] = useState(false);
+  const selectTab = (tab: KnowledgeBasesTab): void => {
+    if (tab === 'settings') setSettingsVisited(true);
+    setActiveTab(tab);
+  };
   const [spaces, setSpaces] = useState<readonly KnowledgeSpaceSummary[] | null>(null);
+  const spacesCache = useRef(new Map<KnowledgeSpaceScope, {
+    readonly revision: number;
+    readonly spaces: readonly KnowledgeSpaceSummary[];
+    readonly nextCursor: string | null;
+    readonly hasMore: boolean;
+  }>());
+  const [creatorNames, setCreatorNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const requestedCreatorIds = useRef(new Set<string>());
   const [spacesState, setSpacesState] = useState<LoadState>({ status: 'loading' });
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [revision, setRevision] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const [detailSpaceId, setDetailSpaceId] = useState<string | null>(null);
   const spacesRequest = useRef(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeScope: KnowledgeSpaceScope | null = activeTab === 'settings' ? null : activeTab;
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
+  // Resolve creator display names once per displayed page in a single batch;
+  // never fetch members per row. A directory failure degrades to the unknown
+  // member label while the space list stays usable.
+  useEffect(() => {
+    if (memberDirectory === undefined || spaces === null) return undefined;
+    const ids = [...new Set(
+      spaces
+        .map((space) => space.createdBy)
+        .filter((id): id is string => id !== null && !creatorNames.has(id) && !requestedCreatorIds.current.has(id)),
+    )];
+    if (ids.length === 0) return undefined;
+    for (const id of ids) requestedCreatorIds.current.add(id);
+    let active = true;
+    void memberDirectory.resolveNames(ids).then((names) => {
+      if (!active || names.size === 0) return;
+      setCreatorNames((current) => {
+        let changed = false;
+        const next = new Map(current);
+        for (const [id, name] of names) {
+          if (!next.has(id) && name.trim().length > 0) {
+            next.set(id, name);
+            changed = true;
+          }
+        }
+        return changed ? next : current;
+      });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [creatorNames, memberDirectory, spaces]);
+
   useEffect(() => {
     if (activeScope === null) return;
+    const cached = spacesCache.current.get(activeScope);
+    if (cached !== undefined && cached.revision === revision) {
+      setSpaces(cached.spaces);
+      setNextCursor(cached.nextCursor);
+      setHasMore(cached.hasMore);
+      setSpacesState({ status: 'ready' });
+      return;
+    }
     const current = ++spacesRequest.current;
     setSpacesState({ status: 'loading' });
     void service.listSpaces({ pageSize: PAGE_SIZE, scope: activeScope }).then((page) => {
       if (current !== spacesRequest.current) return;
+      spacesCache.current.set(activeScope, {
+        revision,
+        spaces: page.items,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+      });
       setSpaces(page.items);
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
@@ -911,7 +999,14 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
     if (nextCursor === null || activeScope === null) return;
     try {
       const page = await service.listSpaces({ cursor: nextCursor, pageSize: PAGE_SIZE, scope: activeScope });
-      setSpaces((current) => [...(current ?? []), ...page.items]);
+      const mergedSpaces = [...(spaces ?? []), ...page.items];
+      spacesCache.current.set(activeScope, {
+        revision,
+        spaces: mergedSpaces,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+      });
+      setSpaces(mergedSpaces);
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
     } catch {
@@ -929,7 +1024,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
     if (nextIndex === null) return;
     event.preventDefault();
     const nextTab = KNOWLEDGE_TABS[nextIndex];
-    if (nextTab !== undefined) setActiveTab(nextTab);
+    if (nextTab !== undefined) selectTab(nextTab);
     tabRefs.current[nextIndex]?.focus();
   };
 
@@ -948,7 +1043,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             tabIndex={activeTab === value ? 0 : -1}
             aria-selected={activeTab === value}
             aria-controls="ea-knowledge-panel"
-            onClick={() => setActiveTab(value)}
+            onClick={() => selectTab(value)}
             onKeyDown={handleTabKeyDown(index)}
           >
             {tabLabel(value, messages)}
@@ -960,9 +1055,12 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
           </div>
         ) : null}
       </div>
-      {activeScope === null ? (
-        <KnowledgeSettingsPanel service={service} messages={messages} />
-      ) : (
+      {settingsVisited ? (
+        <div hidden={activeScope !== null}>
+          <KnowledgeSettingsPanel service={service} messages={messages} />
+        </div>
+      ) : null}
+      {activeScope !== null ? (
         <section
           id="ea-knowledge-panel"
           className="ea-panel ea-table-panel"
@@ -982,18 +1080,37 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             <div className="ea-table-scroll">
               <table className="ea-table ea-knowledge-bases-table" aria-label={scopeLabel(activeScope, messages)}>
                 <thead><tr>
+                  <th scope="col">{messages.kbAvatar}</th>
                   <th scope="col">{messages.spaceId}</th>
                   <th scope="col">{messages.spaceName}</th>
                   <th scope="col">{messages.spaceStatus}</th>
+                  <th scope="col">{messages.kbCreator}</th>
                   <th scope="col">{messages.description}</th>
                   <th scope="col">{messages.okf}</th>
                 </tr></thead>
                 <tbody>
                   {spaces.map((space) => (
-                    <tr key={space.id}>
+                    <tr
+                      key={space.id}
+                      className="ea-knowledge-detail-row"
+                      onClick={() => setDetailSpaceId(space.id)}
+                    >
+                      <td><span className="ea-knowledge-avatar" aria-hidden="true">{space.icon ?? KNOWLEDGE_DEFAULT_AVATAR}</span></td>
                       <td>{space.id}</td>
-                      <td><strong>{space.name}</strong></td>
+                      <td>
+                        <button
+                          type="button"
+                          className="ea-text-button ea-knowledge-detail-link"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDetailSpaceId(space.id);
+                          }}
+                        >
+                          {space.name}
+                        </button>
+                      </td>
                       <td>{spaceStatusLabel(space.status, messages)}</td>
+                      <td>{space.createdBy === null ? '—' : (creatorNames.get(space.createdBy) ?? messages.kbCreatorUnknown)}</td>
                       <td>{space.description ?? '—'}</td>
                       <td>{space.okfBundleInitialized ? messages.okfInitialized : messages.okfNotInitialized}</td>
                     </tr>
@@ -1009,7 +1126,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             </div>
           ) : null}
         </section>
-      )}
+      ) : null}
       {createOpen && activeScope !== null ? (
         <CreateKnowledgeSpaceDialog
           service={service}
@@ -1020,6 +1137,15 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             setCreateOpen(false);
             refresh();
           }}
+        />
+      ) : null}
+      {detailSpaceId !== null ? (
+        <KnowledgeSpaceDetailDialog
+          service={service}
+          spaceId={detailSpaceId}
+          memberDirectory={memberDirectory}
+          messages={messages}
+          onClose={() => setDetailSpaceId(null)}
         />
       ) : null}
     </div>

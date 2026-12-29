@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { DropdownMenu } from '@sdkwork/enterprise-admin-pc-ui';
 import type { ConnectorsPageResult, McpServer } from '../services/enterpriseAdminConnectorsService.ts';
 import { formatConnectorsMessage, type ConnectorsLocale, type ConnectorsMessages } from '../i18n.ts';
@@ -24,6 +25,10 @@ export interface ServerTableProps {
   readonly publishedServerIds: readonly string[];
   readonly publicationBusy: boolean;
   readonly onTogglePublicMarket: (server: McpServer) => void;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly selectionBusy: boolean;
+  readonly onToggleSelection: (id: string, checked: boolean) => void;
+  readonly onTogglePageSelection: (checked: boolean) => void;
 }
 
 export function ServerTable({
@@ -46,8 +51,20 @@ export function ServerTable({
   publishedServerIds,
   publicationBusy,
   onTogglePublicMarket,
+  selectedIds,
+  selectionBusy,
+  onToggleSelection,
+  onTogglePageSelection,
 }: ServerTableProps) {
   const rows = result?.items ?? [];
+  const allSelected = rows.length > 0 && rows.every((server) => selectedIds.has(server.id));
+  const someSelected = rows.some((server) => selectedIds.has(server.id));
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = someSelected && !allSelected;
+    }
+  }, [allSelected, someSelected]);
   return (
     <>
       {errorText.length > 0 ? (
@@ -71,6 +88,16 @@ export function ServerTable({
           <table className="ea-table ea-connectors-servers-table" aria-label={messages.serversPanelTitle}>
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allSelected}
+                    disabled={rows.length === 0 || selectionBusy}
+                    onChange={(event) => onTogglePageSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th scope="col">{messages.name}</th>
                 <th scope="col">{messages.transport}</th>
                 <th scope="col">{messages.visibility}</th>
@@ -82,6 +109,15 @@ export function ServerTable({
             <tbody>
               {rows.map((server) => (
                 <tr key={server.id}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={formatConnectorsMessage(messages.selectRow, { name: server.name })}
+                      checked={selectedIds.has(server.id)}
+                      disabled={selectionBusy}
+                      onChange={(event) => onToggleSelection(server.id, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <span className="ea-table-title" title={server.description ?? server.name}>
                       {server.name}

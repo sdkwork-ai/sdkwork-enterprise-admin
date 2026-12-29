@@ -58,6 +58,8 @@ const standard = isPlatformStandardIamRole(role);
   const [saving, setSaving] = useState(false);
   const previewRequestId = useRef(0);
   const policyRequestId = useRef(0);
+  const skipPreviewRefreshRevision = useRef(false);
+  const skipPolicyRefreshRevision = useRef(false);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
   activeRoleRef.current = role.id;
@@ -109,8 +111,20 @@ const standard = isPlatformStandardIamRole(role);
     }
   }, [permissions.canReadMenuPolicy, role.id, service]);
 
-  useEffect(() => { void loadPreview(); }, [authorizationRevision, loadPreview]);
-  useEffect(() => { void loadPolicy(); }, [authorizationRevision, loadPolicy]);
+  useEffect(() => {
+    if (skipPreviewRefreshRevision.current) {
+      skipPreviewRefreshRevision.current = false;
+      return;
+    }
+    void loadPreview();
+  }, [authorizationRevision, loadPreview]);
+  useEffect(() => {
+    if (skipPolicyRefreshRevision.current) {
+      skipPolicyRefreshRevision.current = false;
+      return;
+    }
+    void loadPolicy();
+  }, [authorizationRevision, loadPolicy]);
 
   const savedPolicy = policyState.kind === 'ready' ? policyState.policy : undefined;
   const summary = preview.kind === 'ready' ? summarizeRoleMenuAccess(preview.codes, savedPolicy) : null;
@@ -127,7 +141,11 @@ const standard = isPlatformStandardIamRole(role);
       setPolicyState({ kind: 'ready', policy });
       setPolicyDraft(policy);
       onNotice({ key: 'menuPolicySaved' });
-      onAuthorizationChange?.();
+      if (onAuthorizationChange !== undefined) {
+        skipPreviewRefreshRevision.current = true;
+        skipPolicyRefreshRevision.current = true;
+        onAuthorizationChange();
+      }
     } catch (reason) {
       if (mountedRef.current && activeRoleRef.current === saveRoleId) {
         onError({ kind: 'service', reason, context: 'permissions' });

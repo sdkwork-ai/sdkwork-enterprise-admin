@@ -101,6 +101,13 @@ export interface AgentsListMessages {
   readonly screenshotsCount: string;
   readonly bulkEnableAll: string;
   readonly bulkDisableAll: string;
+  readonly bulkSelectedCount: string;
+  readonly bulkEnableSelected: string;
+  readonly bulkDisableSelected: string;
+  readonly bulkSelectedResult: string;
+  readonly bulkPartialFailure: string;
+  readonly selectAllRows: string;
+  readonly selectRow: string;
   readonly bulkConfirmTitle: string;
   readonly bulkEnableHint: string;
   readonly bulkDisableHint: string;

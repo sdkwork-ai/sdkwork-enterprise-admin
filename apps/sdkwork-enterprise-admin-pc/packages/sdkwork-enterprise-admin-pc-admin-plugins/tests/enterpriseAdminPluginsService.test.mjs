@@ -371,39 +371,7 @@ function createPluginsApis(handlers = {}) {
       },
     },
   };
-  const pluginsAdmin = {
-    listPlugins: grouped.plugins.list,
-    createPlugin: grouped.plugins.create,
-    updatePlugin: grouped.plugins.update,
-    deletePlugin: grouped.plugins.delete,
-    summarizePlugins: grouped.plugins.summary.retrieve,
-    setPluginsStatus: grouped.plugins.bulkStatus,
-    listCategories: grouped.pluginCategories.list,
-    createCategory: grouped.pluginCategories.create,
-    updateCategory: grouped.pluginCategories.update,
-    deleteCategory: grouped.pluginCategories.delete,
-    moveCategory: grouped.pluginCategories.moveCategory,
-    setCategoriesStatus: grouped.pluginCategories.bulkStatus,
-    categoryTemplates: grouped.pluginCategories.templates,
-    listPublicCategories: grouped.pluginCategories.public.list,
-    importPublicCategory: grouped.pluginCategories.public.import,
-    dataTemplates: grouped.dataTemplates,
-    featuredShelves: {
-      list: grouped.featuredShelves.list,
-      upsert: grouped.featuredShelves.update,
-      delete: grouped.featuredShelves.delete,
-      listPublic: grouped.featuredShelves.public.list,
-      importPublic: grouped.featuredShelves.public.import,
-    },
-    getVisibilityPolicy: grouped.visibilityPolicy.retrieve,
-    updateVisibilityPolicy: grouped.visibilityPolicy.update,
-    listPublicPlugins: grouped.marketplace.public.list,
-    importPublicPlugin: grouped.marketplace.public.import,
-    publishPublicPlugin: grouped.marketplace.public.publish,
-    unpublishPublicPlugin: grouped.marketplace.public.unpublish,
-    listPublicPluginPublications: grouped.marketplace.public.publications.list,
-  };
-  return { apis: { pluginsAdmin }, calls };
+  return { apis: { pluginsAdmin: grouped }, calls };
 }
 test('listPlugins maps keyword, category, abort signal, and server pagination', async () => {
   const { apis, calls } = createPluginsApis({});
@@ -901,6 +869,27 @@ test('visibility policy update reads the current version before dispatch', async
   assert.deepEqual(calls.map((call) => call[0]), ['pluginsAdmin.getVisibilityPolicy', 'pluginsAdmin.updateVisibilityPolicy']);
   assert.deepEqual(calls[1][1], { roleRestrictionEnabled: true, expectedVersion: '7' });
   assert.equal(result.version, '8');
+});
+
+test('visibility policy accepts the unconfigured default record with an empty updatedAt', async () => {
+  const { apis } = createPluginsApis({
+    getVisibilityPolicy: async () => ({
+      roleRestrictionEnabled: false,
+      version: '0',
+      updatedAt: '',
+      updatedBy: '0',
+    }),
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const policy = await service.retrieveVisibilityPolicy();
+
+  assert.deepEqual(policy, {
+    roleRestrictionEnabled: false,
+    version: '0',
+    updatedAt: '',
+    updatedBy: '0',
+  });
 });
 
 test('tenant-wide plugin bulk flip dispatches through pluginsAdmin', async () => {

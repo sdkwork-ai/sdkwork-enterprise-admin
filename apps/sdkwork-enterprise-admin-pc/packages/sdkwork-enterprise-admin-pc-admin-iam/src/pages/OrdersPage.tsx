@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { ListPagination } from '../components/ListPagination.tsx';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { ordersMessagesFor, type IamLocale } from '../i18n.ts';
 import {
   actorKindLabel,
@@ -46,7 +45,8 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   const canManageOrders = permissionScopes.some((scope) => permissionMatches(scope, resolveIamBackendOperationPermission('iam.enterpriseOrders.cancel') ?? 'iam.enterprise_orders.manage'));
   const messages = ordersMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [status, setStatus] = useState<OrderStatusFilter>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -82,6 +82,17 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   }, []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     const request = ++listRequest.current;
     setLoading(true);
     setLoadError(null);
@@ -89,7 +100,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
       page,
       pageSize,
       status,
-      ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+      ...(appliedKeyword.length > 0 ? { keyword: appliedKeyword } : {}),
     }).then((next) => {
       if (request !== listRequest.current) return;
       setOrders(next);
@@ -100,14 +111,13 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
     }).finally(() => {
       if (request === listRequest.current) setLoading(false);
     });
-  }, [debouncedKeyword, page, pageSize, revision, service, status]);
+  }, [appliedKeyword, page, pageSize, revision, service, status]);
 
   useEffect(() => {
     const request = ++detailRequest.current;
     setDetailError(null);
     setEventsError(null);
     setEvents(null);
-    setEventsPage(1);
     setDetail(null);
     const applicationId = selectedApplicationId;
     if (selectedId === null || applicationId === null) {
@@ -161,6 +171,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
     if (!busy) {
       setSelectedId(null);
       setSelectedApplicationId(null);
+      setEventsPage(1);
     }
   };
 
@@ -185,6 +196,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
     setSelectedApplicationId(order.applicationId);
     setDetail(null);
     setEvents(null);
+    setEventsPage(1);
   };
 
   const submitCancel = (event: FormEvent<HTMLFormElement>): void => {
@@ -208,7 +220,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   };
 
   const items = orders?.items ?? [];
-  const hasFilters = debouncedKeyword.length > 0 || status !== 'all';
+  const hasFilters = appliedKeyword.length > 0 || status !== 'all';
   const loadErrorText = loadError === null ? '' : commerceErrorMessage(loadError, messages);
   const detailErrorText = detailError === null ? '' : commerceErrorMessage(detailError, messages);
   const eventsErrorText = eventsError === null ? '' : commerceErrorMessage(eventsError, messages);
@@ -225,7 +237,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
               value={keyword}
               placeholder={messages.searchPlaceholder}
               aria-label={messages.searchPlaceholder}
-              onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+              onChange={(event) => setKeyword(event.target.value)}
             />
           </label>
           <label className="ea-select-field">

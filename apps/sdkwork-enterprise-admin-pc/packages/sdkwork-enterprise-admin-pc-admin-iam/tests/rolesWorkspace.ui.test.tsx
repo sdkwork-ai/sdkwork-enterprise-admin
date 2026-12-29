@@ -1156,6 +1156,38 @@ describe('role resource configuration', () => {
     expect(vi.mocked(service.grantRolePermission).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(service.revokeRolePermission).mock.invocationCallOrder[0]!);
   });
 
+  it('reloads resource assignments once after save when the parent echoes the authorization revision', async () => {
+    const service = resourceService();
+    const onNotice = vi.fn();
+    function Host() {
+      const [authorizationRevision, setAuthorizationRevision] = useState(0);
+      return (
+        <RoleResourcesPanel
+          role={role}
+          service={service as unknown as EnterpriseAdminIamService}
+          locale="en-US"
+          permissions={fullRolePermissions}
+          authorizationRevision={authorizationRevision}
+          onAuthorizationChange={() => setAuthorizationRevision((value) => value + 1)}
+          onNotice={onNotice}
+          onError={vi.fn()}
+        />
+      );
+    }
+    render(<Host />);
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
+    const loadCountBeforeSave = service.listPermissions.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(screen.getByRole('alertdialog')).findByRole('button', { name: 'Confirm save' }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ key: 'resourceSaved' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(service.listPermissions).toHaveBeenCalledTimes(loadCountBeforeSave + 1);
+  });
+
   it('reloads actual assignments after a partial save and reports structured failure feedback', async () => {
     const service = resourceService();
     const onNotice = vi.fn();
@@ -1958,6 +1990,8 @@ describe('role permission catalog', () => {
     await settle();
     expect(service.listRolePermissions).toHaveBeenLastCalledWith(role.id, { page: 1, pageSize: 20, keyword: 'Assigned permission 21' });
     expect(service.listPermissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, keyword: 'Catalog permission 21', roleId: role.id, assigned: false });
+    expect(service.listRolePermissions).toHaveBeenCalledTimes(5);
+    expect(service.listPermissions).toHaveBeenCalledTimes(5);
     expect(screen.getByText('Assigned permission 21')).toBeTruthy();
     expect(screen.getByText('Catalog permission 21')).toBeTruthy();
   });

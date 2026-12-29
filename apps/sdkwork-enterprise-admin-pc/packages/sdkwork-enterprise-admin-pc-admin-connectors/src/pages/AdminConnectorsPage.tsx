@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   connectorsMessagesFor,
   formatConnectorsMessage,
@@ -6,7 +6,6 @@ import {
   type ConnectorsMessages,
 } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { formatConnectorsNumber } from '../connectorsView.ts';
 import type {
   ConnectorsPageResult,
@@ -27,6 +26,7 @@ import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
 import { roleVisibilityCodesForMode, showErrorToast, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  BulkSelectionBar,
   createIndustryCategoryTemplateLabels,
   createIndustryDataTemplateLabels,
   IndustryCategoryTemplateDialog,
@@ -172,9 +172,15 @@ function connectorCommandFromValues(values: ConnectorFormValues): McpConnectorUp
 export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminConnectorsPageProps) {
   const messages = connectorsMessagesFor(locale);
   const [view, setView] = useState<ConnectorsView>('servers');
+  const [previewVisited, setPreviewVisited] = useState(false);
+  const selectView = (next: ConnectorsView): void => {
+    if (next === 'preview') setPreviewVisited(true);
+    setView(next);
+  };
 
   const [serverKeyword, setServerKeyword] = useState('');
-  const debouncedServerKeyword = useDebouncedValue(serverKeyword.trim());
+  const [appliedServerKeyword, setAppliedServerKeyword] = useState('');
+  const appliedServerKeywordRef = useRef('');
   const [serverCategory, setServerCategory] = useState('');
   const [serverPage, setServerPage] = useState(1);
   const [serverPageSize, setServerPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -184,6 +190,8 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [serverSummary, setServerSummary] = useState<McpServerSummary | null>(null);
   const [serverSummaryError, setServerSummaryError] = useState<unknown | null>(null);
   const [serversRevision, setServersRevision] = useState(0);
+  const [selectedServerIds, setSelectedServerIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [serverBulkBusy, setServerBulkBusy] = useState(false);
   const [publishedServerIds, setPublishedServerIds] = useState<readonly string[]>([]);
   const [publicationsRevision, setPublicationsRevision] = useState(0);
   const [publicationBusy, setPublicationBusy] = useState(false);
@@ -195,7 +203,8 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
 
   const [selectedServer, setSelectedServer] = useState<McpServer | null>(null);
   const [connectorKeyword, setConnectorKeyword] = useState('');
-  const debouncedConnectorKeyword = useDebouncedValue(connectorKeyword.trim());
+  const [appliedConnectorKeyword, setAppliedConnectorKeyword] = useState('');
+  const appliedConnectorKeywordRef = useRef('');
   const [connectorPage, setConnectorPage] = useState(1);
   const [connectorPageSize, setConnectorPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
@@ -238,13 +247,24 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   }, [publicationsRevision, serversRevision, service]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = serverKeyword.trim();
+      if (next === appliedServerKeywordRef.current) return;
+      appliedServerKeywordRef.current = next;
+      setAppliedServerKeyword(next);
+      setServerPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [serverKeyword]);
+
+  useEffect(() => {
     let current = true;
     setServersLoading(true);
     setServersError(null);
     void service.listServers({
       page: serverPage,
       pageSize: serverPageSize,
-      ...(debouncedServerKeyword.length > 0 ? { keyword: debouncedServerKeyword } : {}),
+      ...(appliedServerKeyword.length > 0 ? { keyword: appliedServerKeyword } : {}),
       ...(serverCategory.length > 0 ? { categoryCode: serverCategory } : {}),
     }).then((next) => {
       if (!current) return;
@@ -257,7 +277,11 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
       if (current) setServersLoading(false);
     });
     return () => { current = false; };
-  }, [debouncedServerKeyword, serverCategory, serverPage, serverPageSize, serversRevision, service]);
+  }, [appliedServerKeyword, serverCategory, serverPage, serverPageSize, serversRevision, service]);
+
+  useEffect(() => {
+    setSelectedServerIds(new Set());
+  }, [appliedServerKeyword, serverCategory, serverPage, serverPageSize, serversRevision]);
 
   // Header counters describe every server matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
@@ -268,7 +292,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     setServerSummaryError(null);
     void service.retrieveServerSummary({
       signal: controller.signal,
-      ...(debouncedServerKeyword.length > 0 ? { keyword: debouncedServerKeyword } : {}),
+      ...(appliedServerKeyword.length > 0 ? { keyword: appliedServerKeyword } : {}),
       ...(serverCategory.length > 0 ? { categoryCode: serverCategory } : {}),
     }).then((next) => {
       if (current && !controller.signal.aborted) setServerSummary(next);
@@ -279,7 +303,18 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
       current = false;
       controller.abort();
     };
-  }, [debouncedServerKeyword, serverCategory, serversRevision, service]);
+  }, [appliedServerKeyword, serverCategory, serversRevision, service]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = connectorKeyword.trim();
+      if (next === appliedConnectorKeywordRef.current) return;
+      appliedConnectorKeywordRef.current = next;
+      setAppliedConnectorKeyword(next);
+      setConnectorPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [connectorKeyword]);
 
   useEffect(() => {
     let current = true;
@@ -293,7 +328,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     void service.listConnectors(selectedServer.id, {
       page: connectorPage,
       pageSize: connectorPageSize,
-      ...(debouncedConnectorKeyword.length > 0 ? { keyword: debouncedConnectorKeyword } : {}),
+      ...(appliedConnectorKeyword.length > 0 ? { keyword: appliedConnectorKeyword } : {}),
     }).then((next) => {
       if (!current) return;
       setConnectors(next);
@@ -305,7 +340,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
       if (current) setConnectorsLoading(false);
     });
     return () => { current = false; };
-  }, [connectorPage, connectorPageSize, connectorsRevision, debouncedConnectorKeyword, selectedServer, service]);
+  }, [connectorPage, connectorPageSize, connectorsRevision, appliedConnectorKeyword, selectedServer, service]);
 
   useEffect(() => {
     if (view !== 'connectors' || selectedServer !== null) return;
@@ -412,6 +447,90 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     }, 'updatedCategorySuccess', reloadCategories);
   };
 
+  const toggleServerSelection = (id: string, checked: boolean): void => {
+    setSelectedServerIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const toggleServerPageSelection = (checked: boolean): void => {
+    setSelectedServerIds((current) => {
+      const next = new Set(current);
+      for (const server of servers?.items ?? []) {
+        if (checked) next.add(server.id);
+        else next.delete(server.id);
+      }
+      return next;
+    });
+  };
+
+  const selectedServers = (servers?.items ?? []).filter((server) => selectedServerIds.has(server.id));
+
+  const runSelectedServerStatus = async (status: 'active' | 'disabled'): Promise<void> => {
+    if (serverBulkBusy || selectedServers.length === 0) return;
+    setServerBulkBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const server of selectedServers) {
+        try {
+          await service.updateServer(server.serverKey, { lifecycleStatus: status });
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) {
+        showSuccessToast(formatConnectorsMessage(messages.bulkSelectedResult, { count: success }));
+      }
+      if (failed > 0) {
+        showErrorToast(
+          messages.operationFailed,
+          formatConnectorsMessage(messages.bulkPartialFailure, { success, failed }),
+        );
+      }
+      setSelectedServerIds(new Set());
+      refreshLists();
+    } finally {
+      setServerBulkBusy(false);
+    }
+  };
+
+  const runSelectedCategoryStatus = async (
+    targets: readonly McpServerCategory[],
+    status: 'active' | 'disabled',
+  ): Promise<void> => {
+    if (dialogBusy || targets.length === 0) return;
+    setDialogBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const category of targets) {
+        try {
+          await service.updateCategory(category.categoryCode, { lifecycleStatus: status });
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) {
+        showSuccessToast(formatConnectorsMessage(messages.bulkSelectedResult, { count: success }));
+      }
+      if (failed > 0) {
+        showErrorToast(
+          messages.operationFailed,
+          formatConnectorsMessage(messages.bulkPartialFailure, { success, failed }),
+        );
+      }
+      reloadCategories();
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
   const runCategoryMove = (category: McpServerCategory, direction: 'up' | 'down'): void => {
     void runMutation(async () => {
       await service.moveCategory(category.categoryCode, direction);
@@ -501,7 +620,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             tabIndex={view === id ? 0 : -1}
             aria-selected={view === id}
             aria-controls={`ea-connectors-panel-${id}`}
-            onClick={() => setView(id)}
+            onClick={() => selectView(id)}
             onKeyDown={(event) => handleTabKey(event, id)}
           >
             {id === 'preview' ? messages.clientPreviewTab : id === 'servers' ? messages.serversTab : id === 'connectors' ? messages.connectorsTab : messages.categoriesTab}
@@ -526,12 +645,13 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
         </div>
       </div>
 
-      {view === 'preview' ? (
+      {previewVisited ? (
         <section
           id="ea-connectors-panel-preview"
           className="ea-panel ea-table-panel"
           role="tabpanel"
           aria-labelledby="ea-connectors-tab-preview"
+          hidden={view !== 'preview'}
         >
           <ClientPreviewPanel
             service={service}
@@ -573,7 +693,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
                 value={serverKeyword}
                 placeholder={messages.searchServers}
                 aria-label={messages.searchServers}
-                onChange={(event) => { setServerKeyword(event.target.value); setServerPage(1); }}
+                onChange={(event) => { setServerKeyword(event.target.value); }}
               />
             </label>
             <label className="ea-select-field">
@@ -583,19 +703,36 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
                 {categories.map((category) => <option key={category.id} value={category.categoryCode}>{category.name}</option>)}
               </select>
             </label>
-            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'bulkServers', status: 'active' })}>{messages.bulkEnableServers}</button>
-            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'bulkServers', status: 'disabled' })}>{messages.bulkDisableServers}</button>
           </div>
+          {!serversLoading && serversError === null ? (
+            <BulkSelectionBar
+              selectedCount={selectedServers.length}
+              selectedLabel={formatConnectorsMessage(messages.bulkSelectedCount, { count: selectedServers.length })}
+              enableAllLabel={messages.bulkEnableServers}
+              disableAllLabel={messages.bulkDisableServers}
+              enableSelectedLabel={messages.bulkEnableSelected}
+              disableSelectedLabel={messages.bulkDisableSelected}
+              busy={serverBulkBusy || dialogBusy}
+              onEnableAll={() => openDialog({ kind: 'bulkServers', status: 'active' })}
+              onDisableAll={() => openDialog({ kind: 'bulkServers', status: 'disabled' })}
+              onEnableSelected={() => void runSelectedServerStatus('active')}
+              onDisableSelected={() => void runSelectedServerStatus('disabled')}
+            />
+          ) : null}
           <ServerTable
             result={servers}
             loading={serversLoading}
             errorText={serversErrorText}
-            hasFilters={debouncedServerKeyword.length > 0 || serverCategory.length > 0}
+            hasFilters={appliedServerKeyword.length > 0 || serverCategory.length > 0}
             locale={locale}
             messages={messages}
             onRetry={retryServers}
             onPage={setServerPage}
             onPageSize={(size) => { setServerPageSize(size); setServerPage(1); }}
+            selectedIds={selectedServerIds}
+            selectionBusy={serverBulkBusy}
+            onToggleSelection={toggleServerSelection}
+            onTogglePageSelection={toggleServerPageSelection}
             onDetails={(server) => openDialog({ kind: 'detail', server })}
             onConnectors={openServerConnectors}
             onEdit={(server) => openDialog({ kind: 'editServer', server })}
@@ -646,7 +783,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
                 placeholder={messages.searchConnectors}
                 aria-label={messages.searchConnectors}
                 disabled={selectedServer === null}
-                onChange={(event) => { setConnectorKeyword(event.target.value); setConnectorPage(1); }}
+                onChange={(event) => { setConnectorKeyword(event.target.value); }}
               />
             </label>
           </div>
@@ -660,7 +797,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
               result={connectors}
               loading={connectorsLoading}
               errorText={connectorsErrorText}
-              hasFilters={debouncedConnectorKeyword.length > 0}
+              hasFilters={appliedConnectorKeyword.length > 0}
               locale={locale}
               messages={messages}
               onRetry={retryConnectors}
@@ -696,6 +833,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             onViewServers={viewServersInCategory}
             onBulkEnable={() => openDialog({ kind: 'bulkCategories', status: 'active' })}
             onBulkDisable={() => openDialog({ kind: 'bulkCategories', status: 'disabled' })}
+            onSelectedStatus={(targets, status) => void runSelectedCategoryStatus(targets, status)}
           />
         </section>
       )}

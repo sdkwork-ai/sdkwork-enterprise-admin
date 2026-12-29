@@ -55,6 +55,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   const requestId = useRef(0);
   const mutationRef = useRef(false);
   const observedAuthorizationRevision = useRef(authorizationRevision);
+  const skipAuthorizationRefresh = useRef(false);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
   const queryRef = useRef<PermissionQuery>({ assignedKeyword: '', catalogKeyword: '', assignedPage: 1, catalogPage: 1, assignedPageSize: DEFAULT_PAGE_SIZE, catalogPageSize: DEFAULT_PAGE_SIZE });
@@ -74,22 +75,26 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
 
   useEffect(() => {
     if (mutationRef.current) return;
+    const next = assignedKeyword.trim();
+    if (next === debouncedAssigned) return;
     const timer = window.setTimeout(() => {
       if (mutationRef.current) return;
-      setDebouncedAssigned(assignedKeyword.trim());
+      setDebouncedAssigned(next);
       setAssignedPage(1);
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [assignedKeyword]);
+  }, [assignedKeyword, debouncedAssigned]);
   useEffect(() => {
     if (mutationRef.current) return;
+    const next = catalogKeyword.trim();
+    if (next === debouncedCatalog) return;
     const timer = window.setTimeout(() => {
       if (mutationRef.current) return;
-      setDebouncedCatalog(catalogKeyword.trim());
+      setDebouncedCatalog(next);
       setCatalogPage(1);
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [catalogKeyword]);
+  }, [catalogKeyword, debouncedCatalog]);
 
   const load = useCallback(async (): Promise<boolean> => {
     const query = queryRef.current;
@@ -128,18 +133,26 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   useEffect(() => {
     if (observedAuthorizationRevision.current === authorizationRevision) return;
     observedAuthorizationRevision.current = authorizationRevision;
+    if (skipAuthorizationRefresh.current) {
+      skipAuthorizationRefresh.current = false;
+      return;
+    }
     if (!mutationRef.current) void load();
   }, [authorizationRevision, load]);
 
   const updateAssignedKeyword = (value: string): void => {
-    queryRef.current = { ...queryRef.current, assignedKeyword: value.trim(), assignedPage: 1 };
+    const next = value.trim();
+    if (next !== queryRef.current.assignedKeyword) {
+      queryRef.current = { ...queryRef.current, assignedKeyword: next, assignedPage: 1 };
+    }
     setAssignedKeyword(value);
-    setAssignedPage(1);
   };
   const updateCatalogKeyword = (value: string): void => {
-    queryRef.current = { ...queryRef.current, catalogKeyword: value.trim(), catalogPage: 1 };
+    const next = value.trim();
+    if (next !== queryRef.current.catalogKeyword) {
+      queryRef.current = { ...queryRef.current, catalogKeyword: next, catalogPage: 1 };
+    }
     setCatalogKeyword(value);
-    setCatalogPage(1);
   };
   const updateAssignedPage = (page: number): void => {
     queryRef.current = { ...queryRef.current, assignedPage: page };
@@ -186,6 +199,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
         mutationRef.current = false;
         setBusy('');
       }
+      if (onAuthorizationChange !== undefined) skipAuthorizationRefresh.current = true;
       onAuthorizationChange?.();
     }
   };
@@ -237,7 +251,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
       ) : null}
       {showMenuView && view === 'menu' && navigationLabels !== undefined ? (
         <div id={`${viewId}-menu-panel`} role="tabpanel" aria-labelledby={`${viewId}-menu-tab`} className="ea-role-permission-view">
-          <RoleMenuAccessPanel role={role} service={service} locale={locale} messages={messages} permissions={permissions} navigationLabels={navigationLabels} authorizationRevision={authorizationRevision} {...(onAuthorizationChange === undefined ? {} : { onAuthorizationChange })} onNotice={onNotice} onError={onError} />
+          <RoleMenuAccessPanel role={role} service={service} locale={locale} messages={messages} permissions={permissions} navigationLabels={navigationLabels} authorizationRevision={authorizationRevision} {...(onAuthorizationChange === undefined ? {} : { onAuthorizationChange: () => { skipAuthorizationRefresh.current = true; onAuthorizationChange(); } })} onNotice={onNotice} onError={onError} />
         </div>
       ) : (
         <div id={`${viewId}-grants-panel`} className="ea-role-permission-view" {...(showMenuView ? { role: 'tabpanel', 'aria-labelledby': `${viewId}-grants-tab` } : {})}>

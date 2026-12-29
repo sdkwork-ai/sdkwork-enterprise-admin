@@ -128,6 +128,28 @@ describe('admin payment configuration page', () => {
     });
   });
 
+  it('resets to page one and issues one list read when a filter changes from a later page', async () => {
+    const listAccounts = vi.fn(async (query: EnterpriseAdminPaymentAccountsQuery): Promise<EnterpriseAdminPaymentAccountsPage> => ({
+      ...pageOf(),
+      page: query.page,
+      hasMore: query.page === 1,
+    }));
+    const service = createService({ listAccounts });
+    render(<AdminPaymentConfigPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Alipay');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+
+    listAccounts.mockClear();
+    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'alipay' } });
+
+    await waitFor(() => {
+      expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ providerCode: 'alipay', page: 1 }));
+    });
+    expect(listAccounts).toHaveBeenCalledTimes(1);
+  });
+
   it('creates a payment account with a validated command and reloads', async () => {
     const createAccount = vi.fn(async (_command: CreateProviderAccountCommand, _key: string): Promise<ProviderAccount> => account);
     const listAccounts = vi.fn(async (_query: EnterpriseAdminPaymentAccountsQuery): Promise<EnterpriseAdminPaymentAccountsPage> => pageOf());

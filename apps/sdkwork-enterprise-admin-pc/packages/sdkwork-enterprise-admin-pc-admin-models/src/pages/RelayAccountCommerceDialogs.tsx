@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
@@ -140,6 +140,8 @@ export function RelayRechargeDialog({
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<EnterpriseAdminRelayRechargeOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
+  const orderRefreshInFlight = useRef(false);
+  const completedOrderId = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -190,13 +192,15 @@ export function RelayRechargeDialog({
   );
 
   const refreshOrder = useCallback(async () => {
-    if (order === null) return;
+    if (order === null || orderRefreshInFlight.current) return;
+    orderRefreshInFlight.current = true;
     try {
       const next = await service.getRelayRechargeOrder(supplier.id, order.orderId);
       setOrder(next);
       setOrderError(null);
       if (!orderIsOpen(next.status)) {
-        if (next.status.trim().toLowerCase() === 'paid') {
+        if (next.status.trim().toLowerCase() === 'paid' && completedOrderId.current !== order.orderId) {
+          completedOrderId.current = order.orderId;
           showSuccessToast(messages.relayRechargePaidSuccess);
           onCompleted();
           void service.getRelayRechargeOverview(supplier.id).then(setOverview).catch(() => undefined);
@@ -204,6 +208,8 @@ export function RelayRechargeDialog({
       }
     } catch (reason) {
       setOrderError(reasonMessage(reason, messages.relayRechargeErrorOrder));
+    } finally {
+      orderRefreshInFlight.current = false;
     }
   }, [messages.relayRechargeErrorOrder, messages.relayRechargePaidSuccess, onCompleted, order, service, supplier.id]);
 
@@ -501,6 +507,8 @@ export function RelaySubscriptionDialog({
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState<EnterpriseAdminRelaySubscriptionOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
+  const orderRefreshInFlight = useRef(false);
+  const completedOrderId = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -525,17 +533,21 @@ export function RelaySubscriptionDialog({
   );
 
   const refreshOrder = useCallback(async () => {
-    if (order === null) return;
+    if (order === null || orderRefreshInFlight.current) return;
+    orderRefreshInFlight.current = true;
     try {
       const next = await service.getRelaySubscriptionOrder(supplier.id, order.orderId);
       setOrder({ ...next, action: next.action || order.action, packageId: next.packageId || order.packageId, packageName: next.packageName || order.packageName });
       setOrderError(null);
-      if (!orderIsOpen(next.status) && next.status.trim().toLowerCase() === 'paid') {
+      if (!orderIsOpen(next.status) && next.status.trim().toLowerCase() === 'paid' && completedOrderId.current !== order.orderId) {
+        completedOrderId.current = order.orderId;
         showSuccessToast(messages.relaySubscriptionPaidSuccess);
         onCompleted();
       }
     } catch (reason) {
       setOrderError(reasonMessage(reason, messages.relaySubscriptionErrorOrder));
+    } finally {
+      orderRefreshInFlight.current = false;
     }
   }, [messages.relaySubscriptionErrorOrder, messages.relaySubscriptionPaidSuccess, onCompleted, order, service, supplier.id]);
 

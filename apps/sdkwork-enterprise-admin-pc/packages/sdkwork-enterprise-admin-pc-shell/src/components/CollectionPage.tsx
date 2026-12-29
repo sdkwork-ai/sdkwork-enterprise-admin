@@ -51,8 +51,8 @@ function availableStatuses(definition: ConsoleCollectionDefinition, locale: Cons
 
 export function CollectionPage({ definition: sourceDefinition, port }: CollectionPageProps) {
   const { locale } = useConsoleLocale();
-  const definition = localizeConsoleCollection(sourceDefinition.id, locale);
-  const capabilities = port.describeCollection?.(definition.id);
+  const definition = useMemo(() => localizeConsoleCollection(sourceDefinition.id, locale), [locale, sourceDefinition.id]);
+  const capabilities = useMemo(() => port.describeCollection?.(definition.id), [definition.id, port]);
   if (capabilities === undefined || capabilities.source !== 'backend') {
     return <UnavailablePage title={definition.title} />;
   }
@@ -239,11 +239,11 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
           {capabilities.canSearch ? <label className="ea-search-field">
             <SearchIcon />
             <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={formatMessage(messages, 'searchPlaceholder', { singularName: definition.singularName })} aria-label={formatMessage(messages, 'searchLabel', { singularName: definition.singularName })} />
-            {keyword.length > 0 ? <button type="button" aria-label={messages.clearSearch} onClick={() => setKeyword('')}>×</button> : null}
+            {keyword.length > 0 ? <button type="button" aria-label={messages.clearSearch} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button> : null}
           </label> : null}
           {capabilities.canFilterStatus ? <label className="ea-select-field"><span>{messages.filterStatus}</span><select value={status} onChange={(event) => { const next = event.target.value; setStatus(next === 'all' || isStatus(next) ? next : 'all'); setPage(1); }}><option value="all">{messages.allStatuses}</option>{statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label> : null}
           {capabilities.canFilterCategory ? <label className="ea-select-field"><span>{messages.filterCategory}</span><select value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>{categories.map((value) => <option key={value} value={value}>{value === 'all' ? messages.allCategories : localizeConsoleCategory(definition.id, value, locale)}</option>)}</select></label> : null}
-          {filtered ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
+          {filtered ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
           <span className="ea-toolbar-spacer" />
           <span className="ea-result-count">{formatMessage(messages, 'resultCount', { count: formatNumber(result?.total ?? 0) })}</span>
           <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
@@ -261,7 +261,7 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
                   {definition.columns.map((column) => <td key={column.id}>{renderCell(entry, column.id, definition, locale, formatDate, messages)}</td>)}
                   <td className="ea-action-cell"><button type="button" onClick={() => setDrawer({ type: 'detail', record: entry })}>{messages.details}</button>{capabilities.canUpdate ? <button type="button" onClick={() => setDrawer({ type: 'edit', record: entry })}>{messages.edit}</button> : null}</td>
                 </tr>
-              )) : <tr><td colSpan={tableColumnCount}><TableEmpty filtered={filtered} readOnly={!capabilities.canCreate} onReset={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }} onRetry={() => void load()} /></td></tr>}
+              )) : <tr><td colSpan={tableColumnCount}><TableEmpty filtered={filtered} readOnly={!capabilities.canCreate} onReset={() => { setKeyword(''); setDebouncedKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }} onRetry={() => void load()} /></td></tr>}
             </tbody>
           </table>
         </div>

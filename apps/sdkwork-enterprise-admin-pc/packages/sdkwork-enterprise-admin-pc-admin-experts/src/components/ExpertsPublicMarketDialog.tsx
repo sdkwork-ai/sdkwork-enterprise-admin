@@ -70,6 +70,8 @@ export function ExpertsPublicMarketDialog({
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [items, setItems] = useState<readonly PublicRow[] | null>(null);
@@ -121,10 +123,21 @@ export function ExpertsPublicMarketDialog({
       : messages.publicFeaturedAlreadyInOrganization;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    const trimKeyword = keyword.trim();
+    const trimKeyword = appliedKeyword;
     const query = {
       page,
       pageSize: PAGE_SIZE,
@@ -186,7 +199,7 @@ export function ExpertsPublicMarketDialog({
     kind,
     service,
     page,
-    keyword,
+    appliedKeyword,
     revision,
     locale,
     messages.shelfKindItem,
@@ -287,10 +300,20 @@ export function ExpertsPublicMarketDialog({
                 disabled={busy}
                 placeholder={messages.search}
                 aria-label={messages.search}
-                onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+                onChange={(event) => { setKeyword(event.target.value); }}
               />
               {keyword ? (
-                <button type="button" aria-label={messages.resetFilters} disabled={busy} onClick={() => { setKeyword(''); setPage(1); }}>×</button>
+                <button
+                  type="button"
+                  aria-label={messages.resetFilters}
+                  disabled={busy}
+                  onClick={() => {
+                    appliedKeywordRef.current = '';
+                    setKeyword('');
+                    setAppliedKeyword('');
+                    setPage(1);
+                  }}
+                >×</button>
               ) : null}
             </label>
             {importError !== null ? <div className="ea-message is-error" role="alert"><p>{importError}</p></div> : null}
@@ -332,8 +355,8 @@ export function ExpertsPublicMarketDialog({
                     <tr>
                       <td colSpan={columnCount}>
                         <div className="ea-table-state">
-                          <strong>{keyword.trim().length > 0 ? messages.noResults : emptyText}</strong>
-                          {keyword.trim().length === 0 ? <p>{emptyHint}</p> : null}
+                          <strong>{appliedKeyword.length > 0 ? messages.noResults : emptyText}</strong>
+                          {appliedKeyword.length === 0 ? <p>{emptyHint}</p> : null}
                         </div>
                       </td>
                     </tr>

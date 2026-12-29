@@ -417,6 +417,12 @@ describe('admin models page', () => {
     render(<AdminModelsPage service={service} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
 
+    const modelsBar = screen.getByRole('group', { name: '0 selected' });
+    expect(within(modelsBar).getByRole('button', { name: 'Enable all' })).toBeTruthy();
+    expect(within(modelsBar).getByRole('button', { name: 'Disable all' })).toBeTruthy();
+    const modelsToolbar = screen.getByRole('group', { name: 'Status' }).closest('.ea-table-toolbar') as HTMLElement;
+    expect(within(modelsToolbar).queryByRole('button', { name: 'Enable all' })).toBeNull();
+
     const statusGroup = screen.getByRole('group', { name: 'Status' });
     fireEvent.click(within(statusGroup).getByRole('radio', { name: 'Inactive' }));
     expect(await screen.findByRole('button', { name: 'DALL-E 3' })).toBeTruthy();

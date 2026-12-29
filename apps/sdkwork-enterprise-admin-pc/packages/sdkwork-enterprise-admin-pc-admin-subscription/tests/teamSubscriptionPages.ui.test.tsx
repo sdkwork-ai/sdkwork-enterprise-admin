@@ -1244,6 +1244,7 @@ describe('TeamSeatsPage', () => {
     openSeatTab('Department policies');
     await screen.findByText('Department seat policies');
     const filter = screen.getByLabelText('Policy') as HTMLSelectElement;
+    await waitFor(() => expect(within(filter).getByRole('option', { name: 'Engineering' })).toBeTruthy());
     fireEvent.change(filter, { target: { value: 'policy-1' } });
     expect(filter.value).toBe('policy-1');
     expect(screen.getByText('1 candidate(s)')).toBeTruthy();
@@ -2669,6 +2670,15 @@ describe('TeamSeatsPage', () => {
       pageSize: 2,
     })));
     expect(listMembers.mock.calls.every(([query]) => query.userIds !== undefined)).toBe(true);
+
+    const callsAfterFirstVisits = listMembers.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the seat roster' }));
+    expect(await screen.findByText('Seat Member')).toBeTruthy();
+    openBlacklistView();
+    expect(await screen.findByText('Alice Black')).toBeTruthy();
+    expect(screen.getByText('Bob Black')).toBeTruthy();
+    await act(async () => { await Promise.resolve(); });
+    expect(listMembers).toHaveBeenCalledTimes(callsAfterFirstVisits);
   });
 
   it('opens the blacklist as its own view with search, export, bulk remove and a header add dialog', async () => {

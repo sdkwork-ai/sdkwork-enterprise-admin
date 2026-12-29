@@ -1,6 +1,10 @@
 export const authEnUs = {
   title: 'Enterprise Admin',
   connecting: 'Restoring your secure session',
+  loading: 'Loading…',
+  pageUnavailable: 'This page failed to load',
+  pageUnavailableHint: 'Check your connection and try again.',
+  retryLoad: 'Retry',
   unavailable: 'Authentication is unavailable',
   unavailableHint: 'Check the runtime configuration and try again.',
   profileFailed: 'Unable to load the current account profile',

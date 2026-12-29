@@ -73,6 +73,8 @@ export function PublicSkillMarketDialog({
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<EnterprisePublicMarketSkillsPage | null>(null);
@@ -89,13 +91,24 @@ export function PublicSkillMarketDialog({
   describeErrorRef.current = describeError;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
     service.listPublicMarketSkills({
       page,
       pageSize: PUBLIC_MARKET_PAGE_SIZE,
-      ...(keyword.trim().length > 0 ? { keyword: keyword.trim() } : {}),
+      ...(appliedKeyword.length > 0 ? { keyword: appliedKeyword } : {}),
       signal: controller.signal,
     })
       .then((loaded) => {
@@ -111,7 +124,7 @@ export function PublicSkillMarketDialog({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [service, page, keyword, revision]);
+  }, [service, page, appliedKeyword, revision]);
 
   const items = result?.items ?? [];
   const pageIds = items.map((skill) => skill.packageId);
@@ -223,7 +236,6 @@ export function PublicSkillMarketDialog({
                 aria-label={messages.search}
                 onChange={(event) => {
                   setKeyword(event.target.value);
-                  setPage(1);
                 }}
               />
               {keyword ? (
@@ -231,7 +243,12 @@ export function PublicSkillMarketDialog({
                   type="button"
                   aria-label={messages.resetFilters}
                   disabled={busy}
-                  onClick={() => { setKeyword(''); setPage(1); }}
+                  onClick={() => {
+                    appliedKeywordRef.current = '';
+                    setKeyword('');
+                    setAppliedKeyword('');
+                    setPage(1);
+                  }}
                 >×</button>
               ) : null}
             </label>
@@ -289,8 +306,8 @@ export function PublicSkillMarketDialog({
                     <tr>
                       <td colSpan={columnCount}>
                         <div className="ea-table-state">
-                          <strong>{keyword.trim().length > 0 ? messages.noResults : messages.publicMarketEmpty}</strong>
-                          {keyword.trim().length === 0 ? <p>{messages.publicMarketEmptyHint}</p> : null}
+                          <strong>{appliedKeyword.length > 0 ? messages.noResults : messages.publicMarketEmpty}</strong>
+                          {appliedKeyword.length === 0 ? <p>{messages.publicMarketEmptyHint}</p> : null}
                         </div>
                       </td>
                     </tr>

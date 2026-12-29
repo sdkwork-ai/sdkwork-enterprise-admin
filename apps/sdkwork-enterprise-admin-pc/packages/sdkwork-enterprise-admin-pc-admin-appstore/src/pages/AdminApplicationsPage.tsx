@@ -19,7 +19,7 @@ import {
   ApplicationPublicMarketDialog,
   type ApplicationPublicMarketKind,
 } from '../components/ApplicationPublicMarketDialog.tsx';
-import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { useCursorPaging } from '../hooks/useCursorPaging.ts';
 import {
   applicationsMessagesFor,
   type ApplicationsLocale,
@@ -268,12 +268,17 @@ interface IssueState { readonly reason: unknown }
 export function AdminApplicationsPage({ service, locale, roleOptionsPort }: AdminApplicationsPageProps) {
   const messages = applicationsMessagesFor(locale);
   const [activeTab, setActiveTab] = useState<ApplicationsTab>('list');
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<ApplicationsTab>>(() => new Set(['list']));
+  const selectTab = (tab: ApplicationsTab): void => {
+    setActiveTab(tab);
+    setVisitedTabs((current) => current.has(tab) ? current : new Set([...current, tab]));
+  };
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword.trim(), 220);
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const appliedKeywordRef = useRef('');
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | 'all'>('all');
   const [reviewFilter, setReviewFilter] = useState<ApplicationReviewStatus | 'all'>('all');
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null]);
   const [result, setResult] = useState<ApplicationPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<IssueState | null>(null);
@@ -285,8 +290,11 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   const [featuredLoading, setFeaturedLoading] = useState(false);
   const [featuredError, setFeaturedError] = useState<string>('');
   const [featuredRevision, setFeaturedRevision] = useState(0);
+  const featuredLoadedRevision = useRef<number | null>(null);
   const [listingOptions, setListingOptions] = useState<readonly PublishedApplication[] | null>(null);
   const [listingOptionsError, setListingOptionsError] = useState<string>('');
+  const listingOptionsRequest = useRef<Promise<void> | null>(null);
+  const listingOptionsLoadedRef = useRef(false);
   const [detailTarget, setDetailTarget] = useState<PublishedApplication | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [visibilityTarget, setVisibilityTarget] = useState<PublishedApplication | null>(null);
@@ -334,7 +342,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     reloadCategories();
   }, [messages, refresh, reloadCategories, reloadFeatured]);
   const errorText = error === null ? '' : applicationsErrorMessage(error.reason, messages);
-  const filtersActive = debouncedKeyword.length > 0 || statusFilter !== 'all' || reviewFilter !== 'all';
+  const filtersActive = appliedKeyword.length > 0 || statusFilter !== 'all' || reviewFilter !== 'all';
 
   /** WAI-ARIA tab strip: arrows move focus and selection together, roving tabindex. */
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
@@ -360,6 +368,19 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     }
   };
 
+  const listFilterKey = `${appliedKeyword}\u0000${statusFilter}\u0000${reviewFilter}\u0000${pageSize}`;
+  const paging = useCursorPaging(listFilterKey);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
   useEffect(() => {
     const controller = new AbortController();
     const request = ++requestRevision.current;
@@ -367,9 +388,9 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     setError(null);
     void service.listApplications({
       pageSize,
-      cursor: cursors[cursors.length - 1] ?? null,
+      cursor: paging.cursor,
       signal: controller.signal,
-      ...(debouncedKeyword ? { q: debouncedKeyword } : {}),
+      ...(appliedKeyword ? { q: appliedKeyword } : {}),
       ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
       ...(reviewFilter !== 'all' ? { reviewStatus: reviewFilter } : {}),
     }).then((next) => {
@@ -381,7 +402,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => { controller.abort(); };
-  }, [cursors, debouncedKeyword, pageSize, reviewFilter, revision, service, statusFilter]);
+  }, [appliedKeyword, pageSize, paging.cursor, reviewFilter, revision, service, statusFilter]);
 
   // Header counters describe every listing matching the current filters, not
   // just the cursor page on screen; the server aggregate is the authority.
@@ -392,7 +413,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     setSummaryError(null);
     void service.retrieveApplicationSummary({
       signal: controller.signal,
-      ...(debouncedKeyword ? { q: debouncedKeyword } : {}),
+      ...(appliedKeyword ? { q: appliedKeyword } : {}),
       ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
       ...(reviewFilter !== 'all' ? { reviewStatus: reviewFilter } : {}),
     }).then((next) => {
@@ -404,12 +425,13 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
       current = false;
       controller.abort();
     };
-  }, [debouncedKeyword, reviewFilter, revision, service, statusFilter]);
+  }, [appliedKeyword, reviewFilter, revision, service, statusFilter]);
 
   // Featured slots and collections feed both the client preview and the
   // featured tab, so they load lazily the first time either surface shows.
   useEffect(() => {
     if (activeTab !== 'preview' && activeTab !== 'featured') return;
+    if (featuredLoadedRevision.current === featuredRevision) return;
     const controller = new AbortController();
     let current = true;
     setFeaturedLoading(true);
@@ -430,6 +452,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
       if (current && !controller.signal.aborted) {
         setFeaturedSlots(next.slots);
         setCollections(next.collections);
+        featuredLoadedRevision.current = featuredRevision;
       }
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setFeaturedError(applicationsErrorMessage(reason, messages));
@@ -441,23 +464,34 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   }, [activeTab, featuredRevision, service]);
 
   const loadListingOptions = useCallback(async (): Promise<void> => {
-    if (listingOptions !== null) return;
+    if (listingOptionsLoadedRef.current) return;
+    if (listingOptionsRequest.current !== null) return listingOptionsRequest.current;
     setListingOptionsError('');
-    try {
-      const collected: PublishedApplication[] = [];
-      let cursor: string | null = null;
-      for (let index = 0; index < OPTIONS_MAX_PAGES; index += 1) {
-        const page = await service.listApplications({ pageSize: OPTIONS_PAGE_SIZE, cursor });
-        collected.push(...page.items);
-        if (!page.pageInfo.hasMore || page.pageInfo.nextCursor === null) break;
-        cursor = page.pageInfo.nextCursor;
+    const request = (async (): Promise<void> => {
+      try {
+        const collected: PublishedApplication[] = [];
+        let cursor: string | null = null;
+        for (let index = 0; index < OPTIONS_MAX_PAGES; index += 1) {
+          const page = await service.listApplications({ pageSize: OPTIONS_PAGE_SIZE, cursor });
+          collected.push(...page.items);
+          if (!page.pageInfo.hasMore || page.pageInfo.nextCursor === null) break;
+          cursor = page.pageInfo.nextCursor;
+        }
+        listingOptionsLoadedRef.current = true;
+        setListingOptions(collected);
+      } catch (reason) {
+        listingOptionsLoadedRef.current = false;
+        setListingOptionsError(applicationsErrorMessage(reason, messages));
+        setListingOptions(null);
       }
-      setListingOptions(collected);
-    } catch (reason) {
-      setListingOptionsError(applicationsErrorMessage(reason, messages));
-      setListingOptions(null);
-    }
-  }, [listingOptions, messages, service]);
+    })();
+    listingOptionsRequest.current = request;
+    const clear = (): void => {
+      if (listingOptionsRequest.current === request) listingOptionsRequest.current = null;
+    };
+    void request.then(clear, clear);
+    return request;
+  }, [messages, service]);
 
   const ensureListingOptions = useCallback((): void => { void loadListingOptions(); }, [loadListingOptions]);
 
@@ -533,7 +567,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     );
   };
 
-  const canGoPrevious = cursors.length > 1 && !loading;
+  const canGoPrevious = paging.canGoPrevious && !loading;
   const canGoNext = (result?.pageInfo.hasMore ?? false) && result?.pageInfo.nextCursor != null && !loading;
   // The admin list is cursor-paged; the summary endpoint is the aggregate
   // authority for all cards and also supplies a true total when pageInfo omits it.
@@ -587,15 +621,15 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             tabIndex={activeTab === tab ? 0 : -1}
             aria-selected={activeTab === tab}
             aria-controls={`ea-applications-toppanel-${tab}`}
-            onClick={() => setActiveTab(tab)}
+            onClick={() => selectTab(tab)}
           >
             {tabLabel(tab)}
           </button>
         ))}
       </div>
 
-      {activeTab === 'preview' ? (
-        <section id="ea-applications-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-preview">
+      {visitedTabs.has('preview') ? (
+        <section id="ea-applications-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-preview" hidden={activeTab !== 'preview'}>
           <PreviewPanel
             service={service}
             messages={messages}
@@ -612,9 +646,9 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
         </section>
       ) : null}
 
-      {activeTab === 'list' ? (
+      {visitedTabs.has('list') ? (
         <>
-        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title} hidden={activeTab !== 'list'}>
           {applicationMetrics.map((metric) => (
             <article className="ea-metric-card" key={metric.label}>
               <span>{metric.label}</span>
@@ -629,25 +663,33 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
           </p>
         ) : null}
-        <section id="ea-applications-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-list">
+        <section id="ea-applications-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-list" hidden={activeTab !== 'list'}>
           <p className="ea-applications-manage-intro">{messages.manageIntro}</p>
           <div className="ea-table-toolbar">
             <label className="ea-search-field">
               <input
                 value={keyword}
-                onChange={(event) => { setKeyword(event.target.value); setCursors([null]); }}
+                onChange={(event) => setKeyword(event.target.value)}
                 placeholder={messages.searchPlaceholder}
                 aria-label={messages.search}
               />
               {keyword ? (
-                <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setCursors([null]); }}>×</button>
+                <button
+                  type="button"
+                  aria-label={messages.resetFilters}
+                  onClick={() => {
+                    appliedKeywordRef.current = '';
+                    setKeyword('');
+                    setAppliedKeyword('');
+                  }}
+                >×</button>
               ) : null}
             </label>
             <label className="ea-select-field">
               <span>{messages.statusFilter}</span>
               <select
                 value={statusFilter}
-                onChange={(event) => { setStatusFilter(event.target.value as ApplicationStatus | 'all'); setCursors([null]); }}
+                onChange={(event) => { setStatusFilter(event.target.value as ApplicationStatus | 'all'); }}
               >
                 <option value="all">{messages.allStatuses}</option>
                 {APPLICATION_STATUSES.map((status) => (
@@ -659,7 +701,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
               <span>{messages.reviewStatusFilter}</span>
               <select
                 value={reviewFilter}
-                onChange={(event) => { setReviewFilter(event.target.value as ApplicationReviewStatus | 'all'); setCursors([null]); }}
+                onChange={(event) => { setReviewFilter(event.target.value as ApplicationReviewStatus | 'all'); }}
               >
                 <option value="all">{messages.allReviewStatuses}</option>
                 {APPLICATION_REVIEW_STATUSES.map((status) => (
@@ -747,7 +789,13 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
                           <button
                             className="ea-button"
                             type="button"
-                            onClick={() => { setKeyword(''); setStatusFilter('all'); setReviewFilter('all'); setCursors([null]); }}
+                            onClick={() => {
+                              appliedKeywordRef.current = '';
+                              setKeyword('');
+                              setAppliedKeyword('');
+                              setStatusFilter('all');
+                              setReviewFilter('all');
+                            }}
                           >
                             {messages.resetFilters}
                           </button>
@@ -770,7 +818,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
               <span>{messages.pageSizeLabel}</span>
               <select
                 value={pageSize}
-                onChange={(event) => { setPageSize(Number(event.target.value)); setCursors([null]); }}
+                onChange={(event) => { setPageSize(Number(event.target.value)); }}
               >
                 {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
@@ -779,7 +827,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
               className="ea-button"
               type="button"
               disabled={!canGoPrevious}
-              onClick={() => setCursors((value) => value.slice(0, -1))}
+              onClick={() => paging.goPrevious()}
             >
               {messages.previousPage}
             </button>
@@ -788,8 +836,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
               type="button"
               disabled={!canGoNext}
               onClick={() => {
-                const nextCursor = result?.pageInfo.nextCursor;
-                if (nextCursor != null) setCursors((value) => [...value, nextCursor]);
+                paging.goNext(result?.pageInfo.nextCursor ?? null);
               }}
             >
               {messages.nextPage}
@@ -799,8 +846,8 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
         </>
       ) : null}
 
-      {activeTab === 'featured' ? (
-        <section id="ea-applications-toppanel-featured" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-featured">
+      {visitedTabs.has('featured') ? (
+        <section id="ea-applications-toppanel-featured" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-featured" hidden={activeTab !== 'featured'}>
           <FeaturedPanel
             messages={messages}
             locale={locale}
@@ -821,8 +868,8 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
         </section>
       ) : null}
 
-      {activeTab === 'categories' ? (
-        <section id="ea-applications-toppanel-categories" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-categories">
+      {visitedTabs.has('categories') ? (
+        <section id="ea-applications-toppanel-categories" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-categories" hidden={activeTab !== 'categories'}>
           <CategoriesPanel
             service={service}
             messages={messages}
@@ -838,8 +885,8 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
         </section>
       ) : null}
 
-      {activeTab === 'policies' ? (
-        <section id="ea-applications-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-policies">
+      {visitedTabs.has('policies') ? (
+        <section id="ea-applications-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-policies" hidden={activeTab !== 'policies'}>
           <PoliciesPanel
             service={service}
             messages={messages}
@@ -849,8 +896,8 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
         </section>
       ) : null}
 
-      {activeTab === 'stats' ? (
-        <section id="ea-applications-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-stats">
+      {visitedTabs.has('stats') ? (
+        <section id="ea-applications-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-stats" hidden={activeTab !== 'stats'}>
           <StatsPanel
             service={service}
             messages={messages}
@@ -888,9 +935,11 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
           onSubmit={(codes) => void runMutation(
             async () => {
               const updated = await service.updateApplicationRoleGrants(rolesTarget.id, codes, rolesTarget.version);
-              setListingOptions((current) => current === null
-                ? null
-                : current.map((item) => item.id === updated.id ? updated : item));
+              if (listingOptionsLoadedRef.current) {
+                setListingOptions((current) => current === null
+                  ? null
+                  : current.map((item) => item.id === updated.id ? updated : item));
+              }
               if (detailTarget?.id === updated.id) setDetailTarget(updated);
             },
             messages.updatedRolesSuccess,

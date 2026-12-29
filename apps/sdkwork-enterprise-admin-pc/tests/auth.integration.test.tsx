@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createSdkworkAuthController,
@@ -122,6 +122,11 @@ function AccountProbe({ account }: { readonly account: EnterpriseAdminAccount })
   );
 }
 
+function NavigateProbe({ to }: { readonly to: string }) {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(to)}>Navigate</button>;
+}
+
 function RemountProbe({
   account,
   mounts,
@@ -171,6 +176,37 @@ describe('enterprise admin authentication boundary', () => {
     expect(screen.getByTestId('account-email').textContent).toBe('ada@example.com');
     expect(screen.getByTestId('account-organization').textContent).toBe('Analytical Engines Ltd');
     expect(screen.getByTestId('account-status').textContent).toBe('ready');
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the current session once across console route navigation', async () => {
+    const getCurrentSession = vi.fn().mockResolvedValue(authenticatedSession);
+    const getCurrentUser = vi.fn().mockResolvedValue(createUser());
+    const controller = createSdkworkAuthController({
+      service: {
+        getCurrentSession,
+        getCurrentUser,
+        ...createOrganizationService(),
+      },
+    });
+
+    renderAuthRoot({
+      controller,
+      children: (account) => (
+        <>
+          <AccountProbe account={account} />
+          <NavigateProbe to="/models" />
+        </>
+      ),
+    });
+
+    await screen.findByText('Ada Lovelace');
+    expect(getCurrentSession).toHaveBeenCalledTimes(1);
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Navigate' }));
+    await waitFor(() => expect(controller.getState().isBootstrapped).toBe(true));
+    expect(getCurrentSession).toHaveBeenCalledTimes(1);
     expect(getCurrentUser).toHaveBeenCalledTimes(1);
   });
 

@@ -56,6 +56,7 @@ function createRuntime(overrides = {}) {
   const cancellations = [];
   const uploads = [];
   const fileListCalls = [];
+  const policyCalls = [];
   let authenticated = true;
   return {
     navigation,
@@ -63,6 +64,7 @@ function createRuntime(overrides = {}) {
     cancellations,
     uploads,
     fileListCalls,
+    policyCalls,
     runtime: {
       config: { environment: "development", profileId: "standalone.development" },
       drive: {
@@ -83,6 +85,10 @@ function createRuntime(overrides = {}) {
       },
       sessionService: {
         getContext() { return overrides.context; },
+        async getAccountScopePolicy() {
+          policyCalls.push("policy");
+          return undefined;
+        },
         isAuthenticated() { return authenticated; },
         cancelLogin() { cancellations.push("cancel"); },
         async login() {
@@ -237,6 +243,24 @@ test("successful Drive upload refreshes the injected files list", async () => {
   assert.equal(harness.fileListCalls[0].pageSize, 20);
   assert.equal(page.data.uploadStatus, "completed");
   assert.equal(page.data.files.length, 1);
+});
+
+test("login page reads the account-scope policy once across onLoad and onShow", async () => {
+  const harness = createRuntime();
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.login"));
+  page.onLoad();
+  page.onShow();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(harness.policyCalls.length, 1);
+});
+
+test("files page loads its first page on onShow without a duplicate onLoad read", async () => {
+  const harness = createRuntime();
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
+  page.onLoad();
+  page.onShow();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(harness.fileListCalls.length, 1);
 });
 
 test("components page presents an explicit empty filter result", () => {

@@ -1899,12 +1899,91 @@ function DefaultVendorAccountResourcesDialog({
   );
 }
 
+function DefaultVendorModalityFilter({
+  selected,
+  disabled,
+  messages,
+  onToggle,
+}: {
+  readonly selected: readonly EnterpriseAdminAccountGroupModality[];
+  readonly disabled: boolean;
+  readonly messages: ModelsPageMessages;
+  readonly onToggle: (modality: EnterpriseAdminAccountGroupModality, checked: boolean) => void;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
+  const close = useCallback((returnFocus: boolean): void => {
+    setOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  }, []);
+  const { panelRef, style } = useFloatingListbox({
+    open,
+    onClose: close,
+    triggerRef,
+    rootRef,
+  });
+  const selectionText = selected.length === 0
+    ? messages.defaultAccountsFilterModalityAll
+    : selected.map((modality) => accountModalityLabel(modality, messages)).join(', ');
+  return (
+    <div className="ea-default-vendor-filter-dropdown" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`ea-default-vendor-select-trigger${selected.length === 0 ? ' is-placeholder' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={messages.defaultAccountsFilterModalityLabel}
+        title={messages.defaultAccountsFilterModalityHint}
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="ea-default-vendor-filter-caption">{messages.defaultAccountsFilterModalityLabel}</span>
+        <span className="ea-default-vendor-select-value">{selectionText}</span>
+        <span className="ea-default-vendor-select-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && style !== null ? createPortal(
+        <div
+          ref={panelRef}
+          id={panelId}
+          className="ea-multi-select-popover ea-default-vendor-filter-popover"
+          style={style}
+          role="listbox"
+          aria-label={messages.defaultAccountsFilterModalityLabel}
+          aria-multiselectable="true"
+        >
+          {ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES.map((modality) => {
+            const checked = selected.includes(modality);
+            return (
+              <label key={modality} className="ea-multi-select-option" role="option" aria-selected={checked}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={(event) => onToggle(modality, event.currentTarget.checked)}
+                />
+                <span>{accountModalityLabel(modality, messages)}</span>
+              </label>
+            );
+          })}
+        </div>,
+        document.body,
+      ) : null}
+    </div>
+  );
+}
+
 export function DefaultVendorAccountsView({
   service,
   modelsService,
   groups,
   messages,
   locale,
+  organizationId,
+  tabActionsHost,
   onSaved,
   onError,
 }: {
@@ -1913,6 +1992,8 @@ export function DefaultVendorAccountsView({
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
   readonly locale: 'zh-CN' | 'en-US';
+  readonly organizationId?: string;
+  readonly tabActionsHost?: HTMLElement | null;
   readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated' | 'initialized' | 'enabled' | 'disabled' | 'deleted') => void;
   readonly onError: (reason: unknown) => void;
 }) {
@@ -1946,9 +2027,7 @@ export function DefaultVendorAccountsView({
   const selectAllRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_VENDOR_PAGE_SIZE);
-  const statusFilterName = useId();
   const kindFilterName = useId();
-  const configFilterName = useId();
   const createMenuRef = useRef<HTMLDivElement>(null);
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
@@ -2222,12 +2301,6 @@ export function DefaultVendorAccountsView({
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
-  const filtersActive = keyword.trim() !== ''
-    || statusFilter !== 'all'
-    || kindFilter !== 'all'
-    || groupConfigFilter !== 'all'
-    || groupIdFilter !== ''
-    || modalityFilters.length > 0;
   const resetAccountFilters = (): void => {
     setKeyword('');
     setStatusFilter('all');
@@ -2273,234 +2346,174 @@ export function DefaultVendorAccountsView({
   const resourcesTargetRow = resourcesTargetKey === null
     ? null
     : rows.find((row) => row.key === resourcesTargetKey) ?? null;
+  const defaultAccountActions = (
+    <>
+      <button
+        className="ea-button"
+        type="button"
+        disabled={state !== 'ready' || initializing}
+        onClick={() => void runInitialization()}
+      >
+        {initializing ? messages.defaultAccountsInitializing : messages.defaultAccountsInitialize}
+      </button>
+      <div
+        className="ea-split-create"
+        ref={createMenuRef}
+        onMouseEnter={() => {
+          if (state === 'ready') setCreateMenuOpen(true);
+        }}
+        onMouseLeave={() => setCreateMenuOpen(false)}
+      >
+        <button
+          ref={createTriggerRef}
+          className="ea-button is-primary ea-split-create-trigger"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={createMenuOpen}
+          disabled={state !== 'ready'}
+          onClick={() => setCreateMenuOpen(true)}
+        >
+          + {messages.defaultAccountsCreate}
+          <span className="ea-split-create-caret" aria-hidden="true">▾</span>
+        </button>
+        {createMenuOpen ? (
+          <div className="ea-split-create-popover">
+            <div className="ea-split-create-menu" role="menu" aria-label={messages.defaultAccountsCreate}>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setCreating('official');
+                }}
+              >
+                {messages.defaultAccountsCreateOfficial}
+              </button>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setCreating('relay');
+                }}
+              >
+                {messages.defaultAccountsCreateRelay}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+  const renderInlineActions = tabActionsHost === undefined || tabActionsHost === null;
   return (
     <section className="ea-panel ea-table-panel">
-      <div className="ea-table-toolbar">
-        <span>{messages.defaultAccountsDescription}</span>
-        <span className="ea-toolbar-spacer" />
-        <button
-          className="ea-button"
-          type="button"
-          disabled={state !== 'ready' || bulkBusy || filteredRows.length === 0}
-          onClick={() => void runBulkStatusUpdate(filteredRows, 'active')}
-        >
-          {messages.enableAll}
-        </button>
-        <button
-          className="ea-button"
-          type="button"
-          disabled={state !== 'ready' || bulkBusy || filteredRows.length === 0}
-          onClick={() => void runBulkStatusUpdate(filteredRows, 'inactive')}
-        >
-          {messages.disableAll}
-        </button>
-        <button className="ea-button" type="button" disabled={state === 'loading'} onClick={refresh}>{messages.refresh}</button>
-        <button
-          className="ea-button"
-          type="button"
-          disabled={state !== 'ready' || initializing}
-          onClick={() => void runInitialization()}
-        >
-          {initializing ? messages.defaultAccountsInitializing : messages.defaultAccountsInitialize}
-        </button>
+      {tabActionsHost === undefined || tabActionsHost === null
+        ? null
+        : createPortal(defaultAccountActions, tabActionsHost)}
+      <div className="ea-table-toolbar ea-models-single-row-toolbar ea-default-vendor-toolbar">
         <div
-          className="ea-split-create"
-          ref={createMenuRef}
-          onMouseEnter={() => {
-            if (state === 'ready') setCreateMenuOpen(true);
-          }}
-          onMouseLeave={() => setCreateMenuOpen(false)}
+          className="ea-default-vendor-filters"
+          role="group"
+          aria-label={messages.defaultAccountsFiltersLabel}
         >
-          <button
-            ref={createTriggerRef}
-            className="ea-button is-primary ea-split-create-trigger"
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={createMenuOpen}
-            disabled={state !== 'ready'}
-            onClick={() => setCreateMenuOpen(true)}
-          >
-            + {messages.defaultAccountsCreate}
-            <span className="ea-split-create-caret" aria-hidden="true">▾</span>
-          </button>
-          {createMenuOpen ? (
-            <div className="ea-split-create-popover">
-              <div className="ea-split-create-menu" role="menu" aria-label={messages.defaultAccountsCreate}>
-                <button
-                  className="ea-split-create-item"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    setCreating('official');
-                  }}
-                >
-                  {messages.defaultAccountsCreateOfficial}
-                </button>
-                <button
-                  className="ea-split-create-item"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    setCreating('relay');
-                  }}
-                >
-                  {messages.defaultAccountsCreateRelay}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-      <div
-        className="ea-default-vendor-filters"
-        role="group"
-        aria-label={messages.defaultAccountsFiltersLabel}
-      >
-        <label className="ea-search-field">
-          <input
-            value={keyword}
-            placeholder={messages.defaultAccountsSearchPlaceholder}
-            aria-label={messages.defaultAccountsSearchLabel}
-            disabled={state === 'loading'}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
-          {keyword.length > 0 ? (
-            <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
-          ) : null}
-        </label>
-        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
-          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
-            {messages.statusFilterLabel}
-          </span>
-          {([
-            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
-            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
-            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
-          ] as const).map((option) => (
-            <label
-              key={option.value}
-              className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+          <label className="ea-search-field">
+            <input
+              value={keyword}
+              placeholder={messages.defaultAccountsSearchPlaceholder}
+              aria-label={messages.defaultAccountsSearchLabel}
+              disabled={state === 'loading'}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
+            {keyword.length > 0 ? (
+              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+            ) : null}
+          </label>
+          <label className="ea-select-field ea-default-vendor-filter-select">
+            <span>{messages.statusFilterLabel}</span>
+            <select
+              aria-label={messages.statusFilterLabel}
+              value={statusFilter}
+              disabled={state === 'loading'}
+              onChange={(event) => setStatusFilter(event.target.value as DefaultVendorAccountStatusFilter)}
             >
-              <input
-                type="radio"
-                name={statusFilterName}
-                value={option.value}
-                aria-label={option.ariaLabel}
-                checked={statusFilter === option.value}
-                disabled={state === 'loading'}
-                onChange={() => setStatusFilter(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterKindLabel}>
-          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
-            {messages.defaultAccountsFilterKindLabel}
-          </span>
-          {([
-            { value: 'all', label: messages.tabAll },
-            { value: 'official', label: messages.supplierOfficial },
-            { value: 'relay', label: messages.supplierRelay },
-          ] as const).map((option) => (
-            <label
-              key={option.value}
-              className={`ea-models-supplier-type-option${kindFilter === option.value ? ' is-selected' : ''}`}
-            >
-              <input
-                type="radio"
-                name={kindFilterName}
-                value={option.value}
-                checked={kindFilter === option.value}
-                disabled={state === 'loading'}
-                onChange={() => setKindFilter(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterConfigLabel}>
-          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
-            {messages.defaultAccountsFilterConfigLabel}
-          </span>
-          {([
-            { value: 'all', label: messages.tabAll },
-            { value: 'configured', label: messages.defaultAccountsFilterConfigured },
-            { value: 'unconfigured', label: messages.defaultAccountsFilterUnconfigured },
-          ] as const).map((option) => (
-            <label
-              key={option.value}
-              className={`ea-models-supplier-type-option${groupConfigFilter === option.value ? ' is-selected' : ''}`}
-            >
-              <input
-                type="radio"
-                name={configFilterName}
-                value={option.value}
-                checked={groupConfigFilter === option.value}
-                disabled={state === 'loading'}
-                onChange={() => setGroupConfigFilter(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </fieldset>
-        <label className="ea-select-field ea-default-vendor-filter-group">
-          <span>{messages.defaultAccountsFilterGroupLabel}</span>
-          <select
-            aria-label={messages.defaultAccountsFilterGroupLabel}
-            value={groupIdFilter}
-            disabled={state === 'loading' || groupOptions.length === 0}
-            onChange={(event) => setGroupIdFilter(event.target.value)}
-          >
-            <option value="">{messages.defaultAccountsFilterGroupAll}</option>
-            {groupOptions.map((group) => (
-              <option key={group.id} value={group.id}>{group.groupName}</option>
-            ))}
-          </select>
-        </label>
-        <fieldset
-          className="ea-default-vendor-modality-filter"
-          aria-label={messages.defaultAccountsFilterModalityLabel}
-          title={messages.defaultAccountsFilterModalityHint}
-        >
-          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
-            {messages.defaultAccountsFilterModalityLabel}
-          </span>
-          {ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES.map((modality) => {
-            const checked = modalityFilters.includes(modality);
-            return (
+              <option value="all">{messages.statusFilterAll}</option>
+              <option value="active">{messages.statusFilterActive}</option>
+              <option value="inactive">{messages.statusFilterInactive}</option>
+            </select>
+          </label>
+          <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterKindLabel}>
+            <span className="ea-default-vendor-filter-caption" aria-hidden="true">
+              {messages.defaultAccountsFilterKindLabel}
+            </span>
+            {([
+              { value: 'all', label: messages.tabAll },
+              { value: 'official', label: messages.supplierOfficial },
+              { value: 'relay', label: messages.supplierRelay },
+            ] as const).map((option) => (
               <label
-                key={modality}
-                className={`ea-default-vendor-modality-option${checked ? ' is-selected' : ''}`}
+                key={option.value}
+                className={`ea-models-supplier-type-option${kindFilter === option.value ? ' is-selected' : ''}`}
               >
                 <input
-                  type="checkbox"
-                  checked={checked}
+                  type="radio"
+                  name={kindFilterName}
+                  value={option.value}
+                  checked={kindFilter === option.value}
                   disabled={state === 'loading'}
-                  onChange={(event) => toggleModalityFilter(modality, event.currentTarget.checked)}
+                  onChange={() => setKindFilter(option.value)}
                 />
-                <span>{accountModalityLabel(modality, messages)}</span>
+                <span>{option.label}</span>
               </label>
-            );
-          })}
-        </fieldset>
+            ))}
+          </fieldset>
+          <label className="ea-select-field ea-default-vendor-filter-select">
+            <span>{messages.defaultAccountsFilterConfigLabel}</span>
+            <select
+              aria-label={messages.defaultAccountsFilterConfigLabel}
+              value={groupConfigFilter}
+              disabled={state === 'loading'}
+              onChange={(event) => setGroupConfigFilter(event.target.value as DefaultVendorAccountModelConfigFilter)}
+            >
+              <option value="all">{messages.tabAll}</option>
+              <option value="configured">{messages.defaultAccountsFilterConfigured}</option>
+              <option value="unconfigured">{messages.defaultAccountsFilterUnconfigured}</option>
+            </select>
+          </label>
+          <label className="ea-select-field ea-default-vendor-filter-group">
+            <span>{messages.defaultAccountsFilterGroupLabel}</span>
+            <select
+              aria-label={messages.defaultAccountsFilterGroupLabel}
+              value={groupIdFilter}
+              disabled={state === 'loading' || groupOptions.length === 0}
+              onChange={(event) => setGroupIdFilter(event.target.value)}
+            >
+              <option value="">{messages.defaultAccountsFilterGroupAll}</option>
+              {groupOptions.map((group) => (
+                <option key={group.id} value={group.id}>{group.groupName}</option>
+              ))}
+            </select>
+          </label>
+          <DefaultVendorModalityFilter
+            selected={modalityFilters}
+            disabled={state === 'loading'}
+            messages={messages}
+            onToggle={toggleModalityFilter}
+          />
+        </div>
         <span className="ea-toolbar-spacer" />
-        <button
-          className="ea-button"
-          type="button"
-          disabled={!filtersActive}
-          onClick={resetAccountFilters}
-        >
-          {messages.defaultAccountsFilterReset}
-        </button>
+        <button className="ea-button" type="button" disabled={state === 'loading'} onClick={refresh}>{messages.refresh}</button>
+        {renderInlineActions ? defaultAccountActions : null}
       </div>
       {state === 'ready' && filteredRows.length > 0 ? (
         <BulkActionBar
           selectedCount={selectedRows.length}
           busy={bulkBusy}
           messages={messages}
+          onEnableAll={() => void runBulkStatusUpdate(filteredRows, 'active')}
+          onDisableAll={() => void runBulkStatusUpdate(filteredRows, 'inactive')}
           onEnable={() => void runBulkStatusUpdate(selectedRows, 'active')}
           onDisable={() => void runBulkStatusUpdate(selectedRows, 'inactive')}
           onDelete={() => setBulkDeleteOpen(true)}
@@ -2755,6 +2768,7 @@ export function DefaultVendorAccountsView({
           rows={rows}
           suppliers={suppliers}
           groups={groups}
+          {...(organizationId === undefined ? {} : { organizationId })}
           messages={messages}
           onSupplierCreated={registerCreatedSupplier}
           onOpenExistingRow={(rowKey) => {
@@ -2775,6 +2789,7 @@ export function DefaultVendorAccountsView({
           modelsService={modelsService}
           suppliers={suppliers}
           groups={groups}
+          {...(organizationId === undefined ? {} : { organizationId })}
           messages={messages}
           onSupplierCreated={registerCreatedSupplier}
           onClose={() => setCreating(null)}
@@ -3318,6 +3333,7 @@ function CreateRelayAccountDialog({
   modelsService,
   suppliers,
   groups,
+  organizationId,
   messages,
   onSupplierCreated,
   onClose,
@@ -3327,6 +3343,7 @@ function CreateRelayAccountDialog({
   readonly modelsService: EnterpriseAdminModelsService;
   readonly suppliers: readonly EnterpriseAdminUpstreamSupplier[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
+  readonly organizationId?: string;
   readonly messages: ModelsPageMessages;
   readonly onSupplierCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
   readonly onClose: () => void;
@@ -3432,6 +3449,8 @@ function CreateRelayAccountDialog({
         supplierId: selectedSupplier.id,
         authMethodCode,
         contractCostMultiplier: '1',
+        billingEnabled: true,
+        ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId: organizationId.trim() } : {}),
         ...(apiKeyApplicable && apiKey.trim().length > 0 ? { apiKey: apiKey.trim() } : {}),
         memberships: selectedGroups.map((group) => ({
           groupId: group.id,
@@ -3554,6 +3573,7 @@ function CreateDefaultVendorAccountDialog({
   rows,
   suppliers,
   groups,
+  organizationId,
   messages,
   onSupplierCreated,
   onOpenExistingRow,
@@ -3565,6 +3585,7 @@ function CreateDefaultVendorAccountDialog({
   readonly rows: readonly DefaultVendorAccountRow[];
   readonly suppliers: readonly EnterpriseAdminUpstreamSupplier[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
+  readonly organizationId?: string;
   readonly messages: ModelsPageMessages;
   readonly onSupplierCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
   readonly onOpenExistingRow: (rowKey: string) => void;
@@ -3688,6 +3709,8 @@ function CreateDefaultVendorAccountDialog({
         supplierId: supplier.id,
         authMethodCode: draft.authMethodCode,
         contractCostMultiplier: '1',
+        billingEnabled: true,
+        ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId: organizationId.trim() } : {}),
         defaultBaseUrl: trimmedBaseUrl.length > 0 ? trimmedBaseUrl : null,
         ...(apiKeyApplicable && apiKey.trim() !== '' ? { apiKey: apiKey.trim() } : {}),
         memberships: selectedGroups.map((group) => ({

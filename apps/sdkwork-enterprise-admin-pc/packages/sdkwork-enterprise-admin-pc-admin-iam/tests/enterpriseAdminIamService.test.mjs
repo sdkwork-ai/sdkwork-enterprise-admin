@@ -16,6 +16,7 @@ import {
   parseIamRole,
   parseIamRoleBinding,
   parseIamUser,
+  STANDARD_IAM_ROLE_CODES,
   toIamAuditRecord,
 } from '../src/index.ts';
 
@@ -394,6 +395,36 @@ test('parses IAM DTOs without inventing organization or permission fields', () =
   assert.throws(() => parseIamRoleBinding({ ...roleBinding, effect: 'inherit' }), EnterpriseAdminIamValidationError);
   assert.throws(() => parseIamRoleBinding({ ...roleBinding, principalId: ' ' }), EnterpriseAdminIamValidationError);
   assert.equal(isStandardIamRole(parseIamRole({ ...role, code: 'org_admin', standard: false })), true);
+  for (const code of [
+    'app_creator',
+    'app_guest',
+    'org_merchant_admin',
+    'org_commerce_operator',
+    'org_marketing_operator',
+    'org_customer_service',
+    'org_content_creator',
+    'org_live_host',
+    'org_moderator',
+    'org_ai_operator',
+    'org_data_analyst',
+    'org_team_seat_admin',
+    'platform_security_admin',
+    'platform_auditor',
+    'platform_support',
+    'platform_commerce_operator',
+    'platform_media_operator',
+    'platform_moderator',
+    'platform_ai_operator',
+    'platform_data_analyst',
+    'platform_developer',
+    'open_platform_developer',
+    'platform_ops',
+    'platform_finance',
+    'platform_content_operator',
+  ]) {
+    assert.equal(STANDARD_IAM_ROLE_CODES.has(code), true, code);
+    assert.equal(isStandardIamRole(parseIamRole({ ...role, code, standard: false })), true, code);
+  }
   // The seat administrator is a platform standard role: its tenant-level
   // template stays read-only here, while the organization clone stamped at
   // organization initialization remains editable by the organization.

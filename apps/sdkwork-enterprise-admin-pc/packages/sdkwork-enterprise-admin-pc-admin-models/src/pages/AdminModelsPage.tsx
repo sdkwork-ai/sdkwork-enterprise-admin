@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountsWorkspace } from './AccountsWorkspace.tsx';
 import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import { DefaultVendorAccountsView } from './DefaultVendorAccountsView.tsx';
-import { ModelSystemPanel } from './ModelSystemPanel.tsx';
 import { DownloadStrategyPanel } from './DownloadStrategyPanel.tsx';
 import { SupplierDialog, supplierTypeLabel, type SupplierDialogRequest } from './SupplierDialog.tsx';
 import { runBulkOperations, runBulkStatusChange } from '../services/bulkOperations.ts';
@@ -376,6 +376,11 @@ function ModelCatalogView({ service, locale }: {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const requestRevision = useRef(0);
+  const statusScanCache = useRef<{
+    readonly service: EnterpriseAdminModelsService;
+    readonly key: string;
+    readonly items: readonly EnterpriseAdminModel[];
+  } | null>(null);
   const errorMessage = issueMessage(error, messages);
   const showNoticeToast = (key: PageNotice): void => {
     showSuccessToast(messages[key]);
@@ -434,12 +439,27 @@ function ModelCatalogView({ service, locale }: {
         return service.listModels(query);
       }
       // The models list contract has no status query parameter, so a status
-      // filter reads the bounded catalog window and paginates it locally.
-      const all = await loadAllModelsForAction(service, {
-        keyword: debouncedKeyword,
-        type: activeType,
-        status: statusFilter,
-      }, controller.signal);
+      // filter reads the bounded catalog window once per filter/revision and
+      // paginates it locally without re-walking the catalog on page changes.
+      const scanKey = `${debouncedKeyword}\u0000${activeType}\u0000${statusFilter}\u0000${revision}`;
+      const cached = statusScanCache.current;
+      let all: readonly EnterpriseAdminModel[];
+      if (cached !== null && cached.service === service && cached.key === scanKey) {
+        all = cached.items;
+      } else {
+        all = await loadAllModelsForAction(service, {
+          keyword: debouncedKeyword,
+          type: activeType,
+          status: statusFilter,
+        }, controller.signal);
+        if (controller.signal.aborted) return {
+          items: [],
+          total: 0,
+          page,
+          pageSize,
+        };
+        statusScanCache.current = { service, key: scanKey, items: all };
+      }
       const lastPage = Math.max(1, Math.ceil(all.length / pageSize));
       const effectivePage = Math.min(page, lastPage);
       if (effectivePage !== page) setPage(effectivePage);
@@ -483,6 +503,7 @@ function ModelCatalogView({ service, locale }: {
 
   const resetFilters = (): void => {
     setKeyword('');
+    setDebouncedKeyword('');
     setStatusFilter('all');
     setSelectedIds(new Set());
     setPage(1);
@@ -674,7 +695,7 @@ function ModelCatalogView({ service, locale }: {
       </div>
 
       <section id={`${tabsId}-tabpanel`} className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby={`${tabsId}-tab-${activeType}`}>
-        <div className="ea-table-toolbar">
+        <div className="ea-table-toolbar ea-models-single-row-toolbar">
           <label className="ea-search-field">
             <input
               value={keyword}
@@ -715,22 +736,6 @@ function ModelCatalogView({ service, locale }: {
             ))}
           </fieldset>
           <span className="ea-toolbar-spacer" />
-          <button
-            className="ea-button"
-            type="button"
-            disabled={loading || bulkBusy || models.length === 0}
-            onClick={() => void runAllStatusUpdate('active')}
-          >
-            {messages.enableAll}
-          </button>
-          <button
-            className="ea-button"
-            type="button"
-            disabled={loading || bulkBusy || models.length === 0}
-            onClick={() => void runAllStatusUpdate('inactive')}
-          >
-            {messages.disableAll}
-          </button>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
         </div>
         {!loading && errorMessage.length === 0 && models.length > 0 ? (
@@ -738,6 +743,8 @@ function ModelCatalogView({ service, locale }: {
             selectedCount={selectedModels.length}
             busy={bulkBusy}
             messages={messages}
+            onEnableAll={() => void runAllStatusUpdate('active')}
+            onDisableAll={() => void runAllStatusUpdate('inactive')}
             onEnable={() => void runBulkStatusUpdate(selectedModels, 'active')}
             onDisable={() => void runBulkStatusUpdate(selectedModels, 'inactive')}
             onDelete={() => setBulkDeleteOpen(true)}
@@ -1091,7 +1098,7 @@ type GroupsNotice =
   | 'poolSavedSuccess'
   | 'defaultAccountsSaveSuccess';
 
-type GroupsView = 'catalog' | 'suppliers' | 'modelSystem' | 'downloadStrategy' | 'groups' | 'defaultAccounts';
+type GroupsView = 'catalog' | 'suppliers' | 'downloadStrategy' | 'groups' | 'defaultAccounts';
 
 function DeleteGroupsDialog({
   title,
@@ -1191,6 +1198,7 @@ function SuppliersPanel({
   modelsService,
   locale,
   messages,
+  tabActionsHost,
   onNotice,
   onError,
 }: {
@@ -1198,6 +1206,7 @@ function SuppliersPanel({
   readonly modelsService: EnterpriseAdminModelsService;
   readonly locale: 'zh-CN' | 'en-US';
   readonly messages: ModelsPageMessages;
+  readonly tabActionsHost?: HTMLElement | null;
 } & SupplierPanelCallbacks) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
@@ -1225,6 +1234,11 @@ function SuppliersPanel({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [initializeBusy, setInitializeBusy] = useState(false);
   const requestRevision = useRef(0);
+  const statusScanCache = useRef<{
+    readonly service: EnterpriseAdminModelGroupsService;
+    readonly key: string;
+    readonly items: readonly EnterpriseAdminUpstreamSupplier[];
+  } | null>(null);
   const errorMessage = groupsIssueMessage(error, messages);
   const suppliers = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
@@ -1277,21 +1291,35 @@ function SuppliersPanel({
         });
       }
       // The upstream supplier list contract has no status query parameter yet,
-      // so a status filter reads the bounded supplier set and paginates it
-      // locally instead of filtering only the current server page.
-      const all: EnterpriseAdminUpstreamSupplier[] = [];
-      for (let sourcePage = 1; sourcePage <= 10; sourcePage += 1) {
-        const source = await service.listSuppliers({
-          page: sourcePage,
-          pageSize: 200,
-          signal: controller.signal,
-          ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
-          ...(supplierType !== '' ? { supplierType } : {}),
-        });
-        all.push(...source.items);
-        if (source.items.length === 0 || all.length >= source.total) break;
+      // so a status filter reads the bounded supplier set once per
+      // filter/revision and paginates it locally.
+      const scanKey = `${debouncedKeyword}\u0000${supplierType}\u0000${statusFilter}\u0000${revision}`;
+      const cached = statusScanCache.current;
+      let matching: readonly EnterpriseAdminUpstreamSupplier[];
+      if (cached !== null && cached.service === service && cached.key === scanKey) {
+        matching = cached.items;
+      } else {
+        const all: EnterpriseAdminUpstreamSupplier[] = [];
+        for (let sourcePage = 1; sourcePage <= 10; sourcePage += 1) {
+          const source = await service.listSuppliers({
+            page: sourcePage,
+            pageSize: 200,
+            signal: controller.signal,
+            ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+            ...(supplierType !== '' ? { supplierType } : {}),
+          });
+          all.push(...source.items);
+          if (source.items.length === 0 || all.length >= source.total) break;
+        }
+        if (controller.signal.aborted) return {
+          items: [],
+          total: 0,
+          page,
+          pageSize,
+        };
+        matching = all.filter((supplier) => supplier.status === statusFilter);
+        statusScanCache.current = { service, key: scanKey, items: matching };
       }
-      const matching = all.filter((supplier) => supplier.status === statusFilter);
       const lastPage = Math.max(1, Math.ceil(matching.length / pageSize));
       const effectivePage = Math.min(page, lastPage);
       if (effectivePage !== page) setPage(effectivePage);
@@ -1328,6 +1356,7 @@ function SuppliersPanel({
 
   const resetFilters = (): void => {
     setKeyword('');
+    setDebouncedKeyword('');
     setSupplierType('');
     setStatusFilter('all');
     setSelectedIds(new Set());
@@ -1360,7 +1389,7 @@ function SuppliersPanel({
     try {
       const nextStatus = supplier.status === 'active' ? 'inactive' : 'active';
       await service.updateSupplier(supplier.id, supplier.version, { status: nextStatus });
-      showSuccessToast(messages.modelSystemStatusUpdated);
+      showSuccessToast(messages.supplierStatusUpdated);
       refresh();
     } catch (reason) {
       onError(reason);
@@ -1494,9 +1523,67 @@ function SuppliersPanel({
     }
   };
 
+  const supplierActions = (
+    <>
+      <button className="ea-button" type="button" disabled={loading || initializeBusy} onClick={() => void initializeSuppliers()}>
+        {initializeBusy ? messages.initializingSuppliers : messages.initializeSuppliers}
+      </button>
+      <div
+        className="ea-split-create"
+        ref={createMenuRef}
+        onMouseEnter={() => setCreateMenuOpen(true)}
+        onMouseLeave={() => setCreateMenuOpen(false)}
+      >
+        <button
+          ref={createTriggerRef}
+          className="ea-button is-primary ea-split-create-trigger"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={createMenuOpen}
+          onClick={() => setCreateMenuOpen(true)}
+        >
+          + {messages.createSupplier}
+          <span className="ea-split-create-caret" aria-hidden="true">▾</span>
+        </button>
+        {createMenuOpen ? (
+          <div className="ea-split-create-popover">
+            <div className="ea-split-create-menu" role="menu" aria-label={messages.createSupplier}>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setDialog({ mode: 'create', supplierType: 'official' });
+                }}
+              >
+                {messages.createSupplierOfficial}
+              </button>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setDialog({ mode: 'create', supplierType: 'relay' });
+                }}
+              >
+                {messages.createSupplierRelay}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+  const renderInlineActions = tabActionsHost === undefined || tabActionsHost === null;
+
   return (
     <section className="ea-panel ea-table-panel">
-      <div className="ea-table-toolbar">
+      {tabActionsHost === undefined || tabActionsHost === null
+        ? null
+        : createPortal(supplierActions, tabActionsHost)}
+      <div className="ea-table-toolbar ea-models-single-row-toolbar">
         <label className="ea-search-field">
           <input
             value={keyword}
@@ -1559,78 +1646,16 @@ function SuppliersPanel({
           ))}
         </fieldset>
         <span className="ea-toolbar-spacer" />
-        <button
-          className="ea-button"
-          type="button"
-          disabled={loading || bulkBusy || suppliers.length === 0}
-          onClick={() => void runSupplierAllStatus('active')}
-        >
-          {messages.enableAll}
-        </button>
-        <button
-          className="ea-button"
-          type="button"
-          disabled={loading || bulkBusy || suppliers.length === 0}
-          onClick={() => void runSupplierAllStatus('inactive')}
-        >
-          {messages.disableAll}
-        </button>
         <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
-        <button className="ea-button" type="button" disabled={loading || initializeBusy} onClick={() => void initializeSuppliers()}>
-          {initializeBusy ? messages.initializingSuppliers : messages.initializeSuppliers}
-        </button>
-        <div
-          className="ea-split-create"
-          ref={createMenuRef}
-          onMouseEnter={() => setCreateMenuOpen(true)}
-          onMouseLeave={() => setCreateMenuOpen(false)}
-        >
-          <button
-            ref={createTriggerRef}
-            className="ea-button is-primary ea-split-create-trigger"
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={createMenuOpen}
-            onClick={() => setCreateMenuOpen(true)}
-          >
-            + {messages.createSupplier}
-            <span className="ea-split-create-caret" aria-hidden="true">▾</span>
-          </button>
-          {createMenuOpen ? (
-            <div className="ea-split-create-popover">
-              <div className="ea-split-create-menu" role="menu" aria-label={messages.createSupplier}>
-                <button
-                  className="ea-split-create-item"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    setDialog({ mode: 'create', supplierType: 'official' });
-                  }}
-                >
-                  {messages.createSupplierOfficial}
-                </button>
-                <button
-                  className="ea-split-create-item"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    setDialog({ mode: 'create', supplierType: 'relay' });
-                  }}
-                >
-                  {messages.createSupplierRelay}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        {renderInlineActions ? supplierActions : null}
       </div>
       {!loading && errorMessage.length === 0 && suppliers.length > 0 ? (
         <BulkActionBar
           selectedCount={selectedSuppliers.length}
           busy={bulkBusy}
           messages={messages}
+          onEnableAll={() => void runSupplierAllStatus('active')}
+          onDisableAll={() => void runSupplierAllStatus('inactive')}
           onEnable={() => void runSupplierBulkStatus(selectedSuppliers, 'active')}
           onDisable={() => void runSupplierBulkStatus(selectedSuppliers, 'inactive')}
           onDelete={() => setBulkDeleteOpen(true)}
@@ -2555,7 +2580,15 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
   const [activeView, setActiveView] = useState<GroupsView>(() => (
     groupsService === undefined ? 'catalog' : 'defaultAccounts'
   ));
+  const [visitedViews, setVisitedViews] = useState<ReadonlySet<GroupsView>>(() => (
+    new Set<GroupsView>([groupsService === undefined ? 'catalog' : 'defaultAccounts'])
+  ));
+  const selectView = (next: GroupsView): void => {
+    setActiveView(next);
+    setVisitedViews((current) => current.has(next) ? current : new Set([...current, next]));
+  };
   const tabsId = useId();
+  const [tabActionsHost, setTabActionsHost] = useState<HTMLDivElement | null>(null);
   const showNoticeToast = useCallback((key: GroupsNotice): void => {
     showSuccessToast(messages[key]);
   }, [messages]);
@@ -2600,7 +2633,6 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
     { value: 'catalog', label: messages.viewCatalog },
     ...(groupsService === undefined ? [] : [
       { value: 'suppliers' as const, label: messages.viewSuppliers },
-      { value: 'modelSystem' as const, label: messages.viewModelSystem },
       { value: 'downloadStrategy' as const, label: messages.viewDownloadStrategy },
       { value: 'groups' as const, label: messages.viewGroups },
     ]),
@@ -2635,12 +2667,13 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
                 tabIndex={activeView === view.value ? 0 : -1}
                 aria-selected={activeView === view.value}
                 aria-controls={`${tabsId}-viewpanel`}
-                onClick={() => setActiveView(view.value)}
+                onClick={() => selectView(view.value)}
               >
                 {view.label}
               </button>
             ))}
           </div>
+          <div className="ea-tabs-actions" ref={setTabActionsHost} />
         </div>
       )}
 
@@ -2650,61 +2683,79 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
         role="tabpanel"
         aria-labelledby={groupsService === undefined ? undefined : `${tabsId}-view-${activeView}`}
       >
-        {activeView === 'catalog' || groupsService === undefined ? (
-          <ModelCatalogView key="catalog" service={service} locale={locale} />
-        ) : activeView === 'suppliers' ? (
-          <SuppliersPanel
-            service={groupsService}
-            modelsService={service}
-            locale={locale}
-            messages={messages}
-            onNotice={showNoticeToast}
-            onError={showErrorToastForGroups}
-          />
-        ) : activeView === 'modelSystem' ? (
-          <ModelSystemPanel service={groupsService} messages={messages} />
-        ) : activeView === 'downloadStrategy' ? (
-          <DownloadStrategyPanel
-            service={groupsService}
-            messages={messages}
-            {...(organizationId === undefined ? {} : { organizationId })}
-          />
-        ) : activeView === 'groups' ? (
-          <AccountsWorkspace
-            service={groupsService}
-            groups={groups}
-            groupsState={groupsState === 'unavailable' ? 'failed' : groupsState}
-            messages={messages}
-            locale={locale}
-            onRetryGroups={refreshGroups}
-            onGroupChanged={refreshGroups}
-          />
-        ) : (
-          <DefaultVendorAccountsView
-            service={groupsService}
-            modelsService={service}
-            groups={groups}
-            messages={messages}
-            locale={locale}
-            onSaved={(outcome) => {
-              showSuccessToast(outcome === 'relayCreated'
-                ? messages.defaultAccountsRelayCreateSuccess
-                : outcome === 'created'
-                  ? messages.defaultAccountsCreateSuccess
-                  : outcome === 'initialized'
-                    ? messages.defaultAccountsInitializeDone
-                    : outcome === 'enabled'
-                      ? messages.defaultAccountsEnabledSuccess
-                      : outcome === 'disabled'
-                        ? messages.defaultAccountsDisabledSuccess
-                        : outcome === 'deleted'
-                          ? messages.accountDeletedSuccess
-                          : messages.defaultAccountsSaveSuccess);
-              refreshGroups();
-            }}
-            onError={showErrorToastForGroups}
-          />
-        )}
+        {groupsService === undefined || visitedViews.has('catalog') ? (
+          <div hidden={groupsService !== undefined && activeView !== 'catalog'}>
+            <ModelCatalogView key="catalog" service={service} locale={locale} />
+          </div>
+        ) : null}
+        {groupsService !== undefined && visitedViews.has('suppliers') ? (
+          <div hidden={activeView !== 'suppliers'}>
+            <SuppliersPanel
+              service={groupsService}
+              modelsService={service}
+              locale={locale}
+              messages={messages}
+              tabActionsHost={activeView === 'suppliers' ? tabActionsHost : null}
+              onNotice={showNoticeToast}
+              onError={showErrorToastForGroups}
+            />
+          </div>
+        ) : null}
+        {groupsService !== undefined && visitedViews.has('downloadStrategy') ? (
+          <div hidden={activeView !== 'downloadStrategy'}>
+            <DownloadStrategyPanel
+              service={groupsService}
+              modelsService={service}
+              messages={messages}
+              {...(organizationId === undefined ? {} : { organizationId })}
+            />
+          </div>
+        ) : null}
+        {groupsService !== undefined && visitedViews.has('groups') ? (
+          <div hidden={activeView !== 'groups'}>
+            <AccountsWorkspace
+              service={groupsService}
+              groups={groups}
+              groupsState={groupsState === 'unavailable' ? 'failed' : groupsState}
+              messages={messages}
+              locale={locale}
+              {...(organizationId === undefined ? {} : { organizationId })}
+              tabActionsHost={activeView === 'groups' ? tabActionsHost : null}
+              onRetryGroups={refreshGroups}
+              onGroupChanged={refreshGroups}
+            />
+          </div>
+        ) : null}
+        {groupsService !== undefined && visitedViews.has('defaultAccounts') ? (
+          <div hidden={activeView !== 'defaultAccounts'}>
+            <DefaultVendorAccountsView
+              service={groupsService}
+              modelsService={service}
+              groups={groups}
+              messages={messages}
+              locale={locale}
+              {...(organizationId === undefined ? {} : { organizationId })}
+              tabActionsHost={activeView === 'defaultAccounts' ? tabActionsHost : null}
+              onSaved={(outcome) => {
+                showSuccessToast(outcome === 'relayCreated'
+                  ? messages.defaultAccountsRelayCreateSuccess
+                  : outcome === 'created'
+                    ? messages.defaultAccountsCreateSuccess
+                    : outcome === 'initialized'
+                      ? messages.defaultAccountsInitializeDone
+                      : outcome === 'enabled'
+                        ? messages.defaultAccountsEnabledSuccess
+                        : outcome === 'disabled'
+                          ? messages.defaultAccountsDisabledSuccess
+                          : outcome === 'deleted'
+                            ? messages.accountDeletedSuccess
+                            : messages.defaultAccountsSaveSuccess);
+                refreshGroups();
+              }}
+              onError={showErrorToastForGroups}
+            />
+          </div>
+        ) : null}
       </section>
     </div>
   );

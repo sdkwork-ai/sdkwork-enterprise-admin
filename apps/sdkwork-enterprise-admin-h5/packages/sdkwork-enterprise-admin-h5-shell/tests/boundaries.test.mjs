@@ -58,6 +58,17 @@ test('shell mounts Drive through its public entry and retains only compatibility
   assert.match(indexSource, /createDriveFilesPort/u);
 });
 
+test('shell retains visited tabs hidden so switching back does not remount and refetch pages', () => {
+  const source = readSource('src/EnterpriseAdminShell.tsx');
+  assert.match(source, /visitedTabs/u);
+  assert.match(source, /visitedTabs\.has\('overview'\)/u);
+  assert.match(source, /hidden=\{tab !== 'overview'\}/u);
+  assert.match(source, /visitedTabs\.has\('components'\)/u);
+  assert.match(source, /hidden=\{tab !== 'components'\}/u);
+  assert.match(source, /visitedTabs\.has\('files'\)/u);
+  assert.match(source, /hidden=\{tab !== 'files'\}/u);
+});
+
 test('shell delegates canonical browser history and deep-link restoration to core', () => {
   const source = readSource('src/EnterpriseAdminShell.tsx');
   assert.match(source, /createH5RouteController\(window\)/u);

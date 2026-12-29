@@ -453,11 +453,11 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
               <label className="ea-search-field">
                 <SearchIcon />
                 <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.searchMember} aria-label={messages.searchMember} disabled={selectedDepartment === null} />
-                {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
+                {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button> : null}
               </label>
               <label className="ea-select-field"><span>{messages.status}</span><select value={status} onChange={(event) => { setStatus(event.target.value as OrganizationMemberStatus | 'all'); setPage(1); }}><option value="all">{messages.allStatuses}</option>{(Object.keys(statusLabels) as OrganizationMemberStatus[]).map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></label>
               <label className="ea-org-include-toggle"><input type="checkbox" checked={includeDescendants} onChange={(event) => { setIncludeDescendants(event.target.checked); setPage(1); }} /><span>{messages.includeDescendants}</span></label>
-              {(keyword.length > 0 || status !== 'all') ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
+              {(keyword.length > 0 || status !== 'all') ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setStatus('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
             </div>
             <div className="ea-page-actions">
               <button className="ea-button" type="button" disabled={selectedDepartment === null} onClick={() => { if (selectedDepartment !== null) openExistingMembersFor(selectedDepartment); }}>{messages.addExistingMember}</button>
@@ -495,7 +495,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
                       />
                     </td>
                   </tr>
-                )) : <tr><td colSpan={8}><TableState title={keyword.length > 0 || status !== 'all' ? messages.noSearchResults : messages.noMembers} description={keyword.length > 0 || status !== 'all' ? messages.noSearchResultsHint : messages.noMembersHint} action={keyword.length > 0 || status !== 'all' ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setPage(1); }}>{messages.resetFilters}</button> : undefined} /></td></tr>}
+                )) : <tr><td colSpan={8}><TableState title={keyword.length > 0 || status !== 'all' ? messages.noSearchResults : messages.noMembers} description={keyword.length > 0 || status !== 'all' ? messages.noSearchResultsHint : messages.noMembersHint} action={keyword.length > 0 || status !== 'all' ? <button className="ea-button" type="button" onClick={() => { setKeyword(''); setDebouncedKeyword(''); setStatus('all'); setPage(1); }}>{messages.resetFilters}</button> : undefined} /></td></tr>}
               </tbody>
             </table>
           </div>

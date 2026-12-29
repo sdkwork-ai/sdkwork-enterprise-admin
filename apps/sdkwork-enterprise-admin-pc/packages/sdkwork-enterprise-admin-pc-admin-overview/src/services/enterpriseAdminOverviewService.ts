@@ -17,6 +17,7 @@ export type EnterpriseAdminOverviewSource =
   | 'iam.organizations.retrieve'
   | 'iam.organizationMemberships.roster.list'
   | 'iam.enterpriseSeats.list'
+  | 'membership.teamSeatOverview.retrieve'
   | 'iam.enterpriseOrders.list'
   | 'ai.agents.list'
   | 'ai.agents.summary.retrieve'
@@ -267,7 +268,18 @@ export interface EnterpriseAdminOverviewApis {
   readonly members?:
     | Pick<IamBackendClient['iam']['organizationMemberships']['roster'], 'list'>
     | Pick<IamBackendClient['iam']['organizationMemberships'], 'list'>;
-  /** Enterprise seat source; queried only when tenant and enterprise order context are resolved. */
+  /**
+   * Token Plan enterprise team seat overview (`membership.teamSeatOverview.retrieve`)
+   * exposed by the console team subscription service. Preferred over the legacy IAM
+   * enterprise-order seat totals: the enterprise seat feature is owned by
+   * `sdkwork-membership` and is organization-scoped, so it needs no IAM enterprise
+   * order id.
+   */
+  readonly seatOverview?: EnterpriseAdminOverviewTeamSeatPort;
+  /**
+   * Legacy IAM enterprise seat source; queried only when `seatOverview` is absent
+   * and tenant plus enterprise order context are resolved.
+   */
   readonly seats: Pick<IamBackendClient['iam']['enterpriseSeats'], 'list'>;
   /** Enterprise order source; queried only when tenant and application context are provided. */
   readonly orders?: Pick<IamBackendClient['iam']['enterpriseOrders'], 'list'>;
@@ -319,11 +331,23 @@ export interface EnterpriseAdminOverviewCountMetric {
 }
 
 export interface EnterpriseAdminOverviewSeatSummary {
-  readonly active: number;
-  readonly released: number;
+  /** Seats currently occupied by members. */
+  readonly used: number;
+  /** Remaining unoccupied seat capacity. */
+  readonly available: number;
+  /** Purchased seat capacity. */
   readonly total: number;
   readonly source: EnterpriseAdminOverviewSource;
   readonly complete: boolean;
+}
+
+/** Structural slice of the membership team seat overview consumed by the overview service. */
+export interface EnterpriseAdminOverviewTeamSeatPort {
+  getSeatOverview(): Promise<{
+    readonly seatsPurchased?: number;
+    readonly seatsUsed?: number;
+    readonly organizationSeatsAvailable?: number;
+  }>;
 }
 
 export interface EnterpriseAdminOverviewOrderSummary {
@@ -937,6 +961,30 @@ export function createEnterpriseAdminOverviewService(
     };
   };
 
+  const loadTeamSeats = async (
+    seatOverview: EnterpriseAdminOverviewTeamSeatPort,
+  ): Promise<EnterpriseAdminOverviewSeatSummary> => {
+    const overview = await seatOverview.getSeatOverview();
+    const used = overview.seatsUsed;
+    const total = overview.seatsPurchased;
+    if (typeof used !== 'number' || !Number.isSafeInteger(used) || used < 0
+      || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) {
+      throw new EnterpriseAdminOverviewValidationError('The enterprise team seat overview totals are malformed.');
+    }
+    const serverAvailable = overview.organizationSeatsAvailable;
+    if (serverAvailable !== undefined
+      && (typeof serverAvailable !== 'number' || !Number.isSafeInteger(serverAvailable) || serverAvailable < 0)) {
+      throw new EnterpriseAdminOverviewValidationError('The enterprise team seat overview available count is malformed.');
+    }
+    return {
+      used,
+      available: serverAvailable ?? Math.max(0, total - used),
+      total,
+      source: 'membership.teamSeatOverview.retrieve',
+      complete: true,
+    };
+  };
+
   const loadSeats = async (
     tenantId: string,
     selectedOrderId: string,
@@ -951,8 +999,8 @@ export function createEnterpriseAdminOverviewService(
     const released = readTotalItems(releasedPage.pageInfo);
     if (active === null || released === null) return null;
     return {
-      active,
-      released,
+      used: active,
+      available: released,
       total: active + released,
       source: 'iam.enterpriseSeats.list',
       complete: true,
@@ -1500,10 +1548,14 @@ export function createEnterpriseAdminOverviewService(
             }
             return projectModelRanking(analytics.value, signal);
           });
+      const seatOverviewPort = apis.seatOverview;
+      const teamSeatsMetric: Promise<OptionalMetric<EnterpriseAdminOverviewSeatSummary>> = seatOverviewPort === undefined
+        ? Promise.resolve({ kind: 'absent' })
+        : settleOptional(() => loadTeamSeats(seatOverviewPort));
 
       const [
         organizationRaw, agentRows, auditEvents, membersResult, ordersResult,
-        entitlementsResult, publisherResult, usageResult, requestsResult,
+        entitlementsResult, publisherResult, teamSeatsResult, usageResult, requestsResult,
         skillsResult, pluginsResult, connectorsResult, modelsResult, financeResult, modelRankingResult,
       ] = await Promise.all([
         requestOverview(() => apis.organization.retrieve(
@@ -1516,6 +1568,7 @@ export function createEnterpriseAdminOverviewService(
         orderMetric,
         entitlementsMetric,
         publisherMetric,
+        teamSeatsMetric,
         usageMetric,
         requestsMetric,
         skillsMetric,
@@ -1525,19 +1578,6 @@ export function createEnterpriseAdminOverviewService(
         financeMetric,
         modelRankingMetric,
       ]);
-
-      // Seat totals need an enterprise order. Prefer the explicitly injected order;
-      // otherwise derive the first active entitlement/publisher order the server just
-      // reported, so production compositions without a manual order id still resolve.
-      const derivedOrderId = entitlementsResult.kind === 'ok'
-        ? entitlementsResult.value.firstActiveOrderId
-        : publisherResult.kind === 'ok'
-          ? publisherResult.value.firstActiveOrderId
-          : null;
-      const resolvedOrderId = orderId ?? derivedOrderId;
-      const seatsResult: OptionalMetric<EnterpriseAdminOverviewSeatSummary | null> = tenantId === null || resolvedOrderId === null
-        ? { kind: 'absent' }
-        : await settleOptional(() => loadSeats(tenantId, resolvedOrderId, signal));
 
       const organization = parseOrganization(organizationRaw, organizationId);
 
@@ -1555,17 +1595,39 @@ export function createEnterpriseAdminOverviewService(
       }
 
       let seats: EnterpriseAdminOverviewSeatSummary | null = null;
-      if (seatsResult.kind === 'absent') {
-        limitations.push({
-          code: tenantId === null || resolvedOrderId === null ? 'seatsContextMissing' : 'seatsUnavailable',
-          source: 'iam.enterpriseSeats.list',
-        });
-      } else if (seatsResult.kind === 'failed') {
-        limitations.push({ code: 'seatsUnavailable', source: 'iam.enterpriseSeats.list' });
-      } else if (seatsResult.value === null) {
-        limitations.push({ code: 'seatTotalsUnavailable', source: 'iam.enterpriseSeats.list' });
+      if (seatOverviewPort !== undefined) {
+        // Token Plan seats are owned by sdkwork-membership and scoped to the
+        // session organization; no IAM application enterprise order is needed.
+        if (teamSeatsResult.kind === 'failed') {
+          limitations.push({ code: 'seatsUnavailable', source: 'membership.teamSeatOverview.retrieve' });
+        } else if (teamSeatsResult.kind === 'ok') {
+          seats = teamSeatsResult.value;
+        }
       } else {
-        seats = seatsResult.value;
+        // Legacy IAM enterprise seats need an enterprise order. Prefer the
+        // explicitly injected order; otherwise derive the first active
+        // entitlement/publisher order the server just reported.
+        const derivedOrderId = entitlementsResult.kind === 'ok'
+          ? entitlementsResult.value.firstActiveOrderId
+          : publisherResult.kind === 'ok'
+            ? publisherResult.value.firstActiveOrderId
+            : null;
+        const resolvedOrderId = orderId ?? derivedOrderId;
+        const seatsResult: OptionalMetric<EnterpriseAdminOverviewSeatSummary | null> = tenantId === null || resolvedOrderId === null
+          ? { kind: 'absent' }
+          : await settleOptional(() => loadSeats(tenantId, resolvedOrderId, signal));
+        if (seatsResult.kind === 'absent') {
+          limitations.push({
+            code: tenantId === null || resolvedOrderId === null ? 'seatsContextMissing' : 'seatsUnavailable',
+            source: 'iam.enterpriseSeats.list',
+          });
+        } else if (seatsResult.kind === 'failed') {
+          limitations.push({ code: 'seatsUnavailable', source: 'iam.enterpriseSeats.list' });
+        } else if (seatsResult.value === null) {
+          limitations.push({ code: 'seatTotalsUnavailable', source: 'iam.enterpriseSeats.list' });
+        } else {
+          seats = seatsResult.value;
+        }
       }
 
       let orders: EnterpriseAdminOverviewOrderSummary | null = null;

@@ -460,6 +460,15 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
   const [teams, setTeams] = useState<readonly EnterpriseExpertTeam[]>([]);
   const [activeTab, setActiveTab] = useState<ExpertsTab>('experts');
   const [activeTopTab, setActiveTopTab] = useState<ExpertsTopTab>('experts');
+  const [previewVisited, setPreviewVisited] = useState(false);
+  const [categoriesVisited, setCategoriesVisited] = useState(false);
+  const [statsVisited, setStatsVisited] = useState(false);
+  const selectTopTab = (tab: ExpertsTopTab): void => {
+    if (tab === 'preview') setPreviewVisited(true);
+    if (tab === 'categories') setCategoriesVisited(true);
+    if (tab === 'stats') setStatsVisited(true);
+    setActiveTopTab(tab);
+  };
   const [createExpertOpen, setCreateExpertOpen] = useState(false);
   const [publicMarketKind, setPublicMarketKind] = useState<ExpertsPublicMarketKind | null>(null);
   const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
@@ -480,15 +489,18 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
   const [featuredShelvesLoading, setFeaturedShelvesLoading] = useState(false);
   const [featuredShelvesError, setFeaturedShelvesError] = useState<ExpertsMessageIssue | null>(null);
   const [featuredRevision, setFeaturedRevision] = useState(0);
+  const featuredLoadedRevision = useRef<number | null>(null);
   const [rolesTeam, setRolesTeam] = useState<EnterpriseExpertTeam | null>(null);
   const [rolesExpert, setRolesExpert] = useState<EnterpriseExpert | null>(null);
   const [pendingTeamDelete, setPendingTeamDelete] = useState<EnterpriseExpertTeam | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<ExpertsMessageIssue | null>(null);
   const [expertOptions, setExpertOptions] = useState<readonly EnterpriseExpert[] | null>(null);
+  const expertOptionsRef = useRef<readonly EnterpriseExpert[] | null>(null);
   const [expertOptionsLoading, setExpertOptionsLoading] = useState(true);
   const [expertOptionsError, setExpertOptionsError] = useState<ExpertsMessageIssue | null>(null);
   const expertOptionsRequest = useRef(0);
+  const expertOptionsInFlight = useRef<Promise<void> | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const catalogErrorMessage = issueMessage(catalogError, messages);
@@ -502,6 +514,8 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
   /** Drops the pickable-expert catalogue and cancels any read already in flight. */
   const invalidateExpertOptions = useCallback((): void => {
     expertOptionsRequest.current += 1;
+    expertOptionsInFlight.current = null;
+    expertOptionsRef.current = null;
     setExpertOptions(null);
     setExpertOptionsLoading(true);
   }, []);
@@ -609,12 +623,16 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
   // curated collections instead, mirroring the member client's market.
   useEffect(() => {
     if (activeTopTab !== 'featured') return;
+    if (featuredLoadedRevision.current === featuredRevision) return;
     const controller = new AbortController();
     let current = true;
     setFeaturedShelvesLoading(true);
     setFeaturedShelvesError(null);
     void service.listFeaturedShelves(controller.signal).then((next) => {
-      if (current && !controller.signal.aborted) setFeaturedShelves(next);
+      if (current && !controller.signal.aborted) {
+        setFeaturedShelves(next);
+        featuredLoadedRevision.current = featuredRevision;
+      }
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setFeaturedShelvesError({ reason });
     }).finally(() => {
@@ -711,27 +729,40 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
    * created since the last read are reflected.
    */
   const loadExpertOptions = useCallback(async (force = false): Promise<void> => {
-    if (!force && expertOptions !== null) return;
+    if (!force && expertOptionsRef.current !== null) return;
+    if (!force && expertOptionsInFlight.current !== null) return expertOptionsInFlight.current;
     const request = ++expertOptionsRequest.current;
     setExpertOptionsLoading(true);
     setExpertOptionsError(null);
-    try {
-      const collected: EnterpriseExpert[] = [];
-      for (let page = 1; page <= 10; page += 1) {
-        const next = await service.listExperts({ page, pageSize: 200 });
-        collected.push(...next.items);
-        if (collected.length >= next.total || next.items.length === 0) break;
+    const load = (async (): Promise<void> => {
+      try {
+        const collected: EnterpriseExpert[] = [];
+        for (let page = 1; page <= 10; page += 1) {
+          const next = await service.listExperts({ page, pageSize: 200 });
+          collected.push(...next.items);
+          if (collected.length >= next.total || next.items.length === 0) break;
+        }
+        if (request === expertOptionsRequest.current) {
+          expertOptionsRef.current = collected;
+          setExpertOptions(collected);
+        }
+      } catch (reason) {
+        if (request === expertOptionsRequest.current) {
+          expertOptionsRef.current = null;
+          setExpertOptionsError({ reason });
+          setExpertOptions(null);
+        }
+      } finally {
+        if (request === expertOptionsRequest.current) setExpertOptionsLoading(false);
       }
-      if (request === expertOptionsRequest.current) setExpertOptions(collected);
-    } catch (reason) {
-      if (request === expertOptionsRequest.current) {
-        setExpertOptionsError({ reason });
-        setExpertOptions(null);
-      }
-    } finally {
-      if (request === expertOptionsRequest.current) setExpertOptionsLoading(true);
-    }
-  }, [expertOptions, service]);
+    })();
+    expertOptionsInFlight.current = load;
+    const clear = (): void => {
+      if (expertOptionsInFlight.current === load) expertOptionsInFlight.current = null;
+    };
+    void load.then(clear, clear);
+    return load;
+  }, [service]);
 
   const openTeamDialog = (team: EnterpriseExpertTeam | null): void => {
     setFormError(null);
@@ -759,6 +790,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
 
   const openShelfDialog = (next: NonNullable<typeof shelfDialog>): void => {
     setFormError(null);
+    expertOptionsRef.current = null;
     setExpertOptions(null);
     setExpertOptionsError(null);
     setShelfDialog(next);
@@ -844,7 +876,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
             tabIndex={activeTopTab === tab ? 0 : -1}
             aria-selected={activeTopTab === tab}
             aria-controls={`ea-experts-toppanel-${tab}`}
-            onClick={() => setActiveTopTab(tab)}
+            onClick={() => selectTopTab(tab)}
           >
             {topTabLabel(tab)}
           </button>
@@ -861,8 +893,8 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
           ) : null}
         </div>
       </div>
-      {activeTopTab === 'preview' ? (
-        <section id="ea-experts-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-preview">
+      {previewVisited ? (
+        <section id="ea-experts-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-preview" hidden={activeTopTab !== 'preview'}>
           <ClientPreviewPanel
             service={service}
             divisions={sortedDivisions}
@@ -927,7 +959,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
               aria-label={messages.search}
             />
             {keyword ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <label className="ea-select-field">
@@ -1038,6 +1070,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
                           type="button"
                           onClick={() => {
                             setKeyword('');
+                            setDebouncedKeyword('');
                             setDivisionCode('');
                             setPage(1);
                           }}
@@ -1140,8 +1173,8 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
           />
         </section>
       ) : null}
-      {activeTopTab === 'categories' ? (
-        <section id="ea-experts-toppanel-categories" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-categories">
+      {categoriesVisited ? (
+        <section id="ea-experts-toppanel-categories" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-categories" hidden={activeTopTab !== 'categories'}>
           <CategoriesPanel
             service={service}
             messages={messages}
@@ -1159,8 +1192,8 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort,
           <DistributionPoliciesPanel messages={messages} />
         </section>
       ) : null}
-      {activeTopTab === 'stats' ? (
-        <section id="ea-experts-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-stats">
+      {statsVisited ? (
+        <section id="ea-experts-toppanel-stats" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-toptab-stats" hidden={activeTopTab !== 'stats'}>
           <UsageStatsPanel
             service={service}
             divisions={divisions}

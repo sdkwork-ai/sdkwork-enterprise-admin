@@ -7,6 +7,43 @@
  * the pool-settings strip inside the account dialog untouched.
  */
 .ea-models-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
+.ea-models-single-row-toolbar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.ea-models-single-row-toolbar > * { flex-shrink: 0; }
+.ea-models-single-row-toolbar > .ea-toolbar-spacer { flex: 1 0 4px; }
+.ea-models-single-row-toolbar .ea-search-field { width: 220px; min-width: 180px; flex: 0 0 auto; }
+.ea-models-single-row-toolbar .ea-models-supplier-type-filter {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 2px;
+  white-space: nowrap;
+}
+.ea-models-single-row-toolbar .ea-models-supplier-type-option {
+  min-height: 28px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.ea-models-single-row-toolbar .ea-default-vendor-filter-caption { padding: 0 3px; }
+.ea-models-single-row-toolbar > .ea-muted {
+  flex: 1 1 auto;
+  min-width: 160px;
+  max-width: 520px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ea-accounts-toolbar.ea-models-single-row-toolbar .ea-accounts-search {
+  width: 250px;
+  min-width: 200px;
+  flex: 0 0 auto;
+}
+.ea-accounts-toolbar.ea-models-single-row-toolbar > .ea-button { flex: 0 0 auto; }
 
 /* Account group editor mirrors the cloudrouter creation flow: basics on the
  * left and model access / allow / deny / pricing on the right. */
@@ -336,13 +373,56 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 14px 16px 10px;
   border-bottom: 1px solid var(--ea-line);
 }
-.ea-accounts-sidebar-head strong { font-size: 14px; font-weight: 700; }
-.ea-accounts-sidebar-actions { display: flex; align-items: center; gap: 4px; }
-.ea-init-groups-button { min-height: 30px; padding: 4px 8px; font-size: 11px; }
-.ea-accounts-sidebar > .ea-search-field { flex: 0 0 auto; margin: 12px 14px 8px; }
+.ea-accounts-sidebar-head strong { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ea-accounts-sidebar-actions { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 4px; }
+.ea-account-group-search-row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; }
+.ea-account-group-search-field {
+  display: flex;
+  height: 34px;
+  min-width: 46px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--ea-line);
+  border-radius: 7px;
+  background: var(--ea-surface);
+  color: var(--ea-muted);
+}
+.ea-account-group-search-field:focus-within {
+  border-color: var(--ea-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 12%, transparent);
+}
+.ea-account-group-search-field > svg { flex: none; color: var(--ea-muted); }
+.ea-account-group-search-field input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ea-text);
+  font-size: 12px;
+}
+.ea-account-group-search-cancel {
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ea-account-group-search-cancel:hover { color: var(--ea-accent-strong); text-decoration: underline; }
+.ea-account-group-search-cancel:focus-visible { outline: 2px solid color-mix(in srgb, var(--ea-accent) 45%, transparent); outline-offset: 2px; border-radius: 6px; }
 .ea-account-group-list { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 4px; overflow-y: auto; padding: 4px 10px 12px; overscroll-behavior: contain; }
 .ea-account-group-item {
   display: flex;
@@ -368,21 +448,101 @@
 .ea-account-group-item > span,
 .ea-account-group-item small { color: var(--ea-muted); font-size: 11px; }
 .ea-account-group-item.is-card { align-items: flex-start; flex-direction: column; gap: 8px; padding: 13px 12px; }
-.ea-account-group-status-filter { flex: 0 0 auto; align-self: flex-start; margin: 0 14px 8px; }
-.ea-account-group-bulk-toolbar {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px 8px;
+.ea-account-group-popover-host { position: relative; flex: 0 0 auto; }
+.ea-account-group-icon-button {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  border: 1px solid var(--ea-line);
+  border-radius: 7px;
+  background: var(--ea-surface);
 }
+.ea-account-group-icon-button:hover {
+  border-color: color-mix(in srgb, var(--ea-accent) 45%, var(--ea-line));
+  background: var(--ea-surface-hover);
+}
+.ea-account-group-icon-button.has-active {
+  border-color: color-mix(in srgb, var(--ea-accent) 50%, var(--ea-line));
+  background: var(--ea-accent-soft);
+  color: var(--ea-accent-strong);
+}
+.ea-account-group-icon-button.has-active::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ea-accent);
+  content: "";
+}
+.ea-account-group-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--ea-line-strong);
+  border-radius: 11px;
+  background: var(--ea-surface);
+  box-shadow: var(--ea-shadow-lg);
+}
+.ea-account-group-popover-fieldset {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ea-account-group-popover-fieldset legend {
+  margin: 0 0 4px;
+  padding: 0 2px;
+  color: var(--ea-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.ea-account-group-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ea-account-group-filter-option:hover { background: var(--ea-surface-hover); }
+.ea-account-group-filter-option.is-selected {
+  background: var(--ea-accent-soft);
+  color: var(--ea-text);
+}
+.ea-account-group-filter-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--ea-accent-solid); }
+.ea-account-group-filter-option:has(input:focus-visible) { outline: 2px solid var(--ea-accent); outline-offset: 1px; }
+.ea-account-group-filter-option:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.ea-account-group-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--ea-line);
+}
+.ea-account-group-popover-reset { min-height: 28px; padding: 4px 9px; font-size: 11px; }
+.ea-account-group-popover-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ea-account-group-popover-row .ea-button { min-height: 30px; flex: 1 1 auto; padding: 5px 9px; font-size: 11px; }
+.ea-account-group-bulk-summary-row { flex-wrap: nowrap; }
+.ea-account-group-bulk-summary-row .ea-bulk-action-count { min-width: 0; flex: 1 1 auto; }
+.ea-account-group-bulk-summary-row .ea-button { flex: 0 0 auto; }
+.ea-account-group-popover-divider { height: 1px; background: var(--ea-line); }
+.ea-account-group-bulk-popover .ea-bulk-action-count { margin-right: 0; }
 .ea-account-group-select-all {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--ea-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .ea-account-group-select-all input,
@@ -453,6 +613,15 @@
   color: var(--ea-warning);
   font-size: 11px;
   font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ea-account-billing-off-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ea-surface);
+  color: var(--ea-muted);
+  font-size: 11px;
+  font-weight: 700;
   letter-spacing: 0.04em;
 }
 .ea-account-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -700,17 +869,55 @@
 /* Default vendor accounts: fixed column layout keeps every column inside the
    panel; long rate-group lists collapse behind a toggle and long model/URL
    values ellipsis or wrap instead of widening the table. */
+.ea-default-vendor-toolbar { gap: 8px; }
 .ea-default-vendor-filters {
   display: flex;
-  flex: none;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 12px 14px;
-  padding: 0 18px 14px;
+  gap: 8px;
+  overflow: visible;
+  padding: 0;
 }
-.ea-default-vendor-filters .ea-search-field { min-width: 180px; max-width: 100%; flex: 0 1 260px; }
-.ea-default-vendor-filter-group { width: 240px; max-width: 100%; }
+.ea-default-vendor-filters .ea-search-field { width: 230px; min-width: 190px; max-width: 100%; flex: 0 0 auto; }
+.ea-default-vendor-filters .ea-models-supplier-type-filter { flex: 0 0 auto; flex-wrap: nowrap; gap: 2px; padding: 2px; white-space: nowrap; }
+.ea-default-vendor-filters .ea-models-supplier-type-option { min-height: 28px; padding: 3px 7px; font-size: 11px; }
+.ea-default-vendor-filters .ea-default-vendor-filter-caption { padding: 0 3px; }
+.ea-default-vendor-filter-group { width: 180px; flex: 0 0 auto; max-width: 100%; }
 .ea-default-vendor-filter-group select { min-width: 0; flex: 1; }
+.ea-default-vendor-filter-select { width: 152px; flex: 0 0 auto; max-width: 100%; }
+.ea-default-vendor-filter-select select { min-width: 0; flex: 1; }
+.ea-default-vendor-filter-dropdown { position: relative; width: 154px; flex: 0 0 auto; }
+.ea-default-vendor-select-trigger {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--ea-line-strong);
+  border-radius: 7px;
+  background: var(--ea-surface);
+  color: var(--ea-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ea-default-vendor-select-trigger:disabled { opacity: 0.6; cursor: not-allowed; }
+.ea-default-vendor-select-trigger:focus-visible { outline: 2px solid var(--ea-accent); outline-offset: 1px; }
+.ea-default-vendor-select-trigger.is-placeholder .ea-default-vendor-select-value { color: var(--ea-text-secondary); }
+.ea-default-vendor-select-value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ea-default-vendor-select-caret { flex: none; font-size: 10px; color: var(--ea-muted); }
+.ea-default-vendor-filter-popover { width: 200px; }
+.ea-default-vendor-filters > .ea-toolbar-spacer { flex: 1 0 4px; }
 .ea-default-vendor-modality-filter {
   display: inline-flex;
   min-width: 0;
@@ -1499,10 +1706,10 @@
   .ea-commerce-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-.ea-model-system-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.ea-models-model-system-table { min-width: 860px; }
-.ea-models-model-system-table textarea { width: 100%; min-width: 220px; resize: vertical; }
-.ea-models-model-system-table small[role='alert'] { display: block; margin-top: 4px; color: var(--ea-error); }
+.ea-supplier-whitelist-field { margin: 0; }
+.ea-supplier-whitelist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ea-supplier-whitelist-actions .ea-button { min-height: 32px; padding: 5px 11px; border-radius: 7px; font-size: 12px; }
+.ea-supplier-whitelist-field small[role='alert'] { display: block; color: var(--ea-error); }
 
 .ea-download-strategy { display: flex; flex-direction: column; gap: 18px; padding: 18px; overflow: auto; }
 .ea-download-strategy-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }

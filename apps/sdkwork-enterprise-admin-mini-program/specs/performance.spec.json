@@ -5,11 +5,19 @@
   "entries": [
     {
       "id": "mini-program-admin-entry",
+      "architecture": "mini-program",
       "kind": "mini-program-package",
       "pageClass": "mini-program",
       "runtimeTargets": [
         "mini-program"
       ],
+      "budget": {
+        "rootPackageBytesMax": 1572864,
+        "subpackageBytesMax": 1572864,
+        "firstInteractiveMsP75": 2000,
+        "routeTransitionMs": 300,
+        "jankFrameRatioPercent": 5
+      },
       "lazyBoundaries": [
         "app.ts loads the single self-contained runtime bundle only when the mini program launches",
         "Files page lists Drive files with pageSize 20 and paginated next-page tokens instead of preloading the full list",

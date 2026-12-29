@@ -23,10 +23,10 @@ afterEach(() => {
 
 function knowledgeService(handlers: Partial<EnterpriseAdminKnowledgeService> = {}): EnterpriseAdminKnowledgeService {
   const byScope = {
-    personal: [{ id: 'space-personal', name: 'My KB', description: 'Personal notes', status: 'active' as const, okfBundleInitialized: true, scope: 'personal' as const }],
-    team: [{ id: 'space-team', name: 'Team KB', description: 'Team handbook', status: 'active' as const, okfBundleInitialized: false, scope: 'team' as const }],
-    public: [{ id: 'space-public', name: 'Public KB', description: 'Published', status: 'active' as const, okfBundleInitialized: true, scope: 'public' as const }],
-    enterprise: [{ id: 'space-enterprise', name: 'Enterprise KB', description: 'Official', status: 'active' as const, okfBundleInitialized: true, scope: 'enterprise' as const }],
+    personal: [{ id: 'space-personal', name: 'My KB', description: 'Personal notes', icon: '📘', createdBy: 'user-1', status: 'active' as const, okfBundleInitialized: true, scope: 'personal' as const }],
+    team: [{ id: 'space-team', name: 'Team KB', description: 'Team handbook', icon: '📗', createdBy: 'user-2', status: 'active' as const, okfBundleInitialized: false, scope: 'team' as const }],
+    public: [{ id: 'space-public', name: 'Public KB', description: 'Published', icon: '🌟', createdBy: 'user-1', status: 'active' as const, okfBundleInitialized: true, scope: 'public' as const }],
+    enterprise: [{ id: 'space-enterprise', name: 'Enterprise KB', description: 'Official', icon: '🚀', createdBy: null, status: 'active' as const, okfBundleInitialized: true, scope: 'enterprise' as const }],
   };
   return {
     listSpaces: vi.fn(async (query: { scope?: keyof typeof byScope }) => ({
@@ -34,13 +34,100 @@ function knowledgeService(handlers: Partial<EnterpriseAdminKnowledgeService> = {
       nextCursor: null,
       hasMore: false,
     })),
-    createSpace: vi.fn(async (input: { name: string; description?: string; scope?: keyof typeof byScope }) => ({
+    createSpace: vi.fn(async (input: { name: string; description?: string; icon?: string | null; scope?: keyof typeof byScope }) => ({
       id: 'space-created',
       name: input.name,
       description: input.description ?? null,
+      icon: input.icon ?? null,
+      createdBy: 'user-operator',
       status: 'active' as const,
       okfBundleInitialized: false,
       scope: input.scope ?? 'personal',
+    })),
+    retrieveSpace: vi.fn(async (spaceId: string) => {
+      const match = Object.values(byScope).flat().find((item) => item.id === spaceId);
+      return match ?? {
+        id: spaceId,
+        name: 'My KB',
+        description: 'Personal notes',
+        icon: '📘',
+        createdBy: 'user-1',
+        status: 'active' as const,
+        okfBundleInitialized: true,
+        scope: 'personal' as const,
+      };
+    }),
+    listSpaceBrowser: vi.fn(async (spaceId: string, query: { view: 'files' | 'okf_bundle' | 'outputs'; parentId?: string | null }) => ({
+      spaceId,
+      driveSpaceId: 'drive-space-1',
+      parentId: query.parentId ?? 'drive-root-1',
+      view: query.view,
+      pageSize: 50,
+      items: [
+        {
+          id: 'node-folder',
+          nodeType: 'folder',
+          name: 'guides',
+          parentId: null,
+          path: '/guides',
+          driveNodeId: 'drive-folder-1',
+          documentId: null,
+          mimeType: null,
+          sizeBytes: null,
+          ingestState: null,
+          parseState: null,
+          indexState: null,
+          okfState: null,
+          childrenCount: '1',
+          updatedAt: '2026-12-29T00:00:00.000Z',
+        },
+        {
+          id: 'node-doc',
+          nodeType: 'document',
+          name: 'Spec',
+          parentId: null,
+          path: '/Spec.md',
+          driveNodeId: 'drive-node-1',
+          documentId: 'doc-1',
+          mimeType: 'text/markdown',
+          sizeBytes: '2048',
+          ingestState: 'ready',
+          parseState: 'parsed',
+          indexState: 'indexed',
+          okfState: null,
+          childrenCount: null,
+          updatedAt: '2026-12-29T00:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+      hasMore: false,
+    })),
+    retrieveDocumentContent: vi.fn(async (documentId: string) => ({
+      documentId,
+      contentMarkdown: '# Spec\n\nKnowledge base content preview.',
+      contentSource: 'drive_object',
+      contentVersion: 'v1',
+    })),
+    listSpaceMembers: vi.fn(async () => ({
+      items: [{ subjectType: 'user', subjectId: 'user-1', role: 'owner', inherited: false }],
+      nextCursor: null,
+      hasMore: false,
+    })),
+    listSpaceProviderBindings: vi.fn(async () => ({
+      items: [
+        {
+          id: 'binding-1',
+          implementationId: 'engine.knowledge.external.ragflow',
+          remoteResourceType: 'dataset',
+          remoteResourceId: 'dataset-1',
+          lifecycleState: 'active',
+          lastTestedAt: '2026-12-29T00:00:00.000Z',
+          activatedAt: '2026-12-29T00:00:00.000Z',
+          lastErrorCategory: null,
+        },
+      ],
+      nextCursor: null,
+      hasMore: false,
     })),
     getProviderDefault: vi.fn(async () => ({
       implementationId: 'engine.knowledge.okf.native',
@@ -152,9 +239,11 @@ describe('KnowledgeBasesPage', () => {
     expect(screen.getByRole('tab', { name: 'Enterprise knowledge bases' })).toBeTruthy();
     const spacesTable = screen.getByRole('table', { name: 'Personal knowledge bases' });
     expect(within(spacesTable).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Space ID', 'Name', 'Status', 'Description', 'OKF bundle',
+      'Avatar', 'Space ID', 'Name', 'Status', 'Creator', 'Description', 'OKF bundle',
     ]);
     expect(within(spacesTable).getByText('space-personal')).toBeTruthy();
+    expect(within(spacesTable).getAllByText('📘').length).toBeGreaterThan(0);
+    expect(within(spacesTable).getByText('Unknown member')).toBeTruthy();
     expect(container.querySelector('.ea-table-toolbar')).toBeNull();
     expect(screen.queryByRole('heading', { name: /Members/u })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Sources' })).toBeNull();
@@ -186,11 +275,14 @@ describe('KnowledgeBasesPage', () => {
     expect(within(dialog).getByText(/Scope: Team knowledge bases/u)).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: '  New Team KB  ' } });
     fireEvent.change(screen.getByPlaceholderText('Enter a description (optional)'), { target: { value: 'Team handbook draft' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose knowledge base avatar: 🚀' }));
+    expect(within(dialog).getByRole('button', { name: 'Choose knowledge base avatar: 🚀' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(await screen.findByText('Team KB')).toBeTruthy();
     expect(service.createSpace).toHaveBeenCalledWith({
       name: 'New Team KB',
       description: 'Team handbook draft',
+      icon: '🚀',
       scope: 'team',
     });
     expect(screen.queryByRole('dialog', { name: 'New knowledge base' })).toBeNull();
@@ -224,8 +316,124 @@ describe('KnowledgeBasesPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: 'Official KB' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(await within(dialog).findByText('You do not have knowledge governance permission.')).toBeTruthy();
-    expect(createSpace).toHaveBeenCalledWith({ name: 'Official KB', scope: 'enterprise' });
+    expect(createSpace).toHaveBeenCalledWith({ name: 'Official KB', icon: '📘', scope: 'enterprise' });
     expect(screen.getByRole('dialog', { name: 'New knowledge base' })).toBeTruthy();
+  });
+
+  it('opens the knowledge base detail dialog with live metadata, files, preview, members and bindings', async () => {
+    const service = knowledgeService();
+    const resolveNames = vi.fn(async (ids: readonly string[]) => new Map(
+      ids.filter((id) => id === 'user-1').map((id) => [id, 'Alice Chen']),
+    ));
+    render(
+      <KnowledgeBasesPage
+        service={service}
+        memberDirectory={{ resolveNames }}
+        locale="en-US"
+      />,
+    );
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    resolveNames.mockClear();
+    fireEvent.click(screen.getByText('My KB'));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Knowledge base details' });
+    expect(service.retrieveSpace).toHaveBeenCalledWith('space-personal', expect.anything());
+    expect(await within(dialog).findByText('Spec')).toBeTruthy();
+    expect(await within(dialog).findByText('guides')).toBeTruthy();
+    expect(await within(dialog).findAllByText('Alice Chen').then((nodes) => nodes.length)).toBeGreaterThan(0);
+    expect(resolveNames).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('engine.knowledge.external.ragflow')).toBeTruthy();
+    expect(within(dialog).getByText(/Owner/u)).toBeTruthy();
+    expect(within(dialog).getByText('No file selected')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Spec/ }));
+    expect(service.retrieveDocumentContent).toHaveBeenCalledWith('doc-1', expect.anything());
+    expect(await within(dialog).findByText(/Knowledge base content preview\./u)).toBeTruthy();
+    expect(within(dialog).getAllByText('drive_object').length).toBeGreaterThan(0);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /guides/ }));
+    await waitFor(() => expect(service.listSpaceBrowser).toHaveBeenLastCalledWith(
+      'space-personal',
+      expect.objectContaining({ view: 'files', parentId: 'drive-folder-1' }),
+    ));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Knowledge base details' })).toBeNull();
+  });
+
+  it('renders the detail dialog empty browser state and switches browser views', async () => {
+    const listSpaceBrowser = vi.fn(async (spaceId: string, query: { view: 'files' | 'okf_bundle' | 'outputs' }) => ({
+      spaceId,
+      driveSpaceId: 'drive-space-1',
+      parentId: null,
+      view: query.view,
+      pageSize: 50,
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    }));
+    const service = knowledgeService({ listSpaceBrowser });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByText('My KB'));
+    const dialog = await screen.findByRole('dialog', { name: 'Knowledge base details' });
+    expect(await within(dialog).findByText('This knowledge base is empty')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'OKF bundle' }));
+    await waitFor(() => expect(listSpaceBrowser).toHaveBeenLastCalledWith(
+      'space-personal',
+      expect.objectContaining({ view: 'okf_bundle' }),
+    ));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Outputs' }));
+    await waitFor(() => expect(listSpaceBrowser).toHaveBeenLastCalledWith(
+      'space-personal',
+      expect.objectContaining({ view: 'outputs' }),
+    ));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Files' }));
+    await waitFor(() => expect(within(dialog).getByRole('tab', { name: 'Files' }).getAttribute('aria-selected')).toBe('true'));
+    expect(listSpaceBrowser).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a detail load failure with retry inside the dialog', async () => {
+    const retrieveSpace = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({
+        id: 'space-personal',
+        name: 'My KB',
+        description: 'Personal notes',
+        icon: '📘',
+        createdBy: 'user-1',
+        status: 'active' as const,
+        okfBundleInitialized: true,
+        scope: 'personal' as const,
+      });
+    const service = knowledgeService({ retrieveSpace });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByText('My KB'));
+    const dialog = await screen.findByRole('dialog', { name: 'Knowledge base details' });
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog).findByText('Spec')).toBeTruthy();
+  });
+
+  it('resolves creator member names in one batch for the loaded page', async () => {
+    const resolveNames = vi.fn(async (ids: readonly string[]) => new Map(
+      ids.filter((id) => id === 'user-1').map((id) => [id, 'Alice Chen']),
+    ));
+    render(
+      <KnowledgeBasesPage
+        service={knowledgeService()}
+        memberDirectory={{ resolveNames }}
+        locale="en-US"
+      />,
+    );
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    expect(await screen.findByText('Alice Chen')).toBeTruthy();
+    expect(resolveNames).toHaveBeenCalledTimes(1);
+    expect(resolveNames).toHaveBeenCalledWith(['user-1']);
+    const spacesTable = screen.getByRole('table', { name: 'Personal knowledge bases' });
+    expect(within(spacesTable).getByText('Alice Chen')).toBeTruthy();
+    expect(within(spacesTable).queryByText('Unknown member')).toBeNull();
   });
 
   it('renders an honest organization-login-required state instead of an empty success', async () => {
@@ -285,7 +493,7 @@ describe('KnowledgeBasesPage', () => {
     const listSpaces = vi.fn()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({
-        items: [{ id: 'space-1', name: 'Support KB', description: null, status: 'active' as const, okfBundleInitialized: false, scope: 'personal' as const }],
+        items: [{ id: 'space-1', name: 'Support KB', description: null, icon: null, createdBy: null, status: 'active' as const, okfBundleInitialized: false, scope: 'personal' as const }],
         nextCursor: null,
         hasMore: false,
       });

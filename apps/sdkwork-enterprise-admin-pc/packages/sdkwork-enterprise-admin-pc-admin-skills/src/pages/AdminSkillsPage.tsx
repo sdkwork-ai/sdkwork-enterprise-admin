@@ -58,6 +58,7 @@ import {
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  BulkSelectionBar,
   createIndustryCategoryTemplateLabels,
   createIndustryDataTemplateLabels,
   createRoleVisibilityLabels,
@@ -446,6 +447,9 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState>(null);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [pendingBulk, setPendingBulk] = useState<BulkConfirmState>(null);
+  const [selectedPackageIds, setSelectedPackageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [packageBulkBusy, setPackageBulkBusy] = useState(false);
+  const packageSelectAllRef = useRef<HTMLInputElement>(null);
   const [artifactFor, setArtifactFor] = useState<EnterpriseSkillPackage | null>(null);
   const [artifactEditTarget, setArtifactEditTarget] = useState<{
     readonly skillPackage: EnterpriseSkillPackage;
@@ -455,10 +459,16 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [artifactDownloadBusy, setArtifactDownloadBusy] = useState<string | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [activeTopTab, setActiveTopTab] = useState<SkillsTopTab>('list');
+  const [previewVisited, setPreviewVisited] = useState(false);
+  const selectTopTab = (tab: SkillsTopTab): void => {
+    if (tab === 'preview') setPreviewVisited(true);
+    setActiveTopTab(tab);
+  };
   const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
   const [featuredShelvesLoading, setFeaturedShelvesLoading] = useState(false);
   const [featuredShelvesError, setFeaturedShelvesError] = useState<SkillsMessageIssue | null>(null);
   const [featuredRevision, setFeaturedRevision] = useState(0);
+  const featuredLoadedRevision = useRef<number | null>(null);
   const [featuredPickerOpen, setFeaturedPickerOpen] = useState(false);
   const [pendingFeaturedRemove, setPendingFeaturedRemove] = useState<{
     readonly shelf: EnterpriseFeaturedShelf;
@@ -467,6 +477,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   } | null>(null);
   const [skillOptions, setSkillOptions] = useState<readonly EnterpriseSkillPackage[] | null>(null);
   const skillOptionsRef = useRef<readonly EnterpriseSkillPackage[] | null>(null);
+  const skillOptionsInFlight = useRef<Promise<void> | null>(null);
   const [skillOptionsLoading, setSkillOptionsLoading] = useState(false);
   const [skillOptionsError, setSkillOptionsError] = useState<SkillsMessageIssue | null>(null);
   const skillOptionsRequest = useRef(0);
@@ -475,6 +486,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
   const publicationsErrorMessage = issueMessage(publicationsError, messages);
   const packages = result?.items ?? [];
+  const selectedPackages = packages.filter((entry) => selectedPackageIds.has(entry.id));
+  const allPackagesSelected = packages.length > 0 && packages.every((entry) => selectedPackageIds.has(entry.id));
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const activeCategories = useMemo(
     () => categories.filter((category) => category.active && category.visible).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -489,6 +502,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   /** Drops the pickable-package catalogue and cancels any read already in flight. */
   const invalidateSkillOptions = useCallback((): void => {
     skillOptionsRequest.current += 1;
+    skillOptionsInFlight.current = null;
     skillOptionsRef.current = null;
     setSkillOptions(null);
   }, []);
@@ -525,29 +539,38 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
    */
   const loadSkillOptions = useCallback(async (force = false): Promise<void> => {
     if (!force && skillOptionsRef.current !== null) return;
+    if (!force && skillOptionsInFlight.current !== null) return skillOptionsInFlight.current;
     const request = ++skillOptionsRequest.current;
     setSkillOptionsLoading(true);
     setSkillOptionsError(null);
-    try {
-      const collected: EnterpriseSkillPackage[] = [];
-      for (let page = 1; page <= 10; page += 1) {
-        const next = await service.listPackages({ page, pageSize: 200 });
-        collected.push(...next.items);
-        if (collected.length >= next.total || next.items.length === 0) break;
+    const load = (async (): Promise<void> => {
+      try {
+        const collected: EnterpriseSkillPackage[] = [];
+        for (let page = 1; page <= 10; page += 1) {
+          const next = await service.listPackages({ page, pageSize: 200 });
+          collected.push(...next.items);
+          if (collected.length >= next.total || next.items.length === 0) break;
+        }
+        if (request === skillOptionsRequest.current) {
+          skillOptionsRef.current = collected;
+          setSkillOptions(collected);
+        }
+      } catch (reason) {
+        if (request === skillOptionsRequest.current) {
+          setSkillOptionsError({ reason });
+          skillOptionsRef.current = null;
+          setSkillOptions(null);
+        }
+      } finally {
+        if (request === skillOptionsRequest.current) setSkillOptionsLoading(false);
       }
-      if (request === skillOptionsRequest.current) {
-        skillOptionsRef.current = collected;
-        setSkillOptions(collected);
-      }
-    } catch (reason) {
-      if (request === skillOptionsRequest.current) {
-        setSkillOptionsError({ reason });
-        skillOptionsRef.current = null;
-        setSkillOptions(null);
-      }
-    } finally {
-      if (request === skillOptionsRequest.current) setSkillOptionsLoading(false);
-    }
+    })();
+    skillOptionsInFlight.current = load;
+    const clear = (): void => {
+      if (skillOptionsInFlight.current === load) skillOptionsInFlight.current = null;
+    };
+    void load.then(clear, clear);
+    return load;
   }, [service]);
 
   useEffect(() => {
@@ -582,12 +605,16 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   useEffect(() => {
     if (activeTopTab !== 'preview' && activeTopTab !== 'featured') return;
     void loadSkillOptions();
+    if (featuredLoadedRevision.current === featuredRevision) return;
     const controller = new AbortController();
     let current = true;
     setFeaturedShelvesLoading(true);
     setFeaturedShelvesError(null);
     void service.listFeaturedShelves(controller.signal).then((next) => {
-      if (current && !controller.signal.aborted) setFeaturedShelves(next);
+      if (current && !controller.signal.aborted) {
+        setFeaturedShelves(next);
+        featuredLoadedRevision.current = featuredRevision;
+      }
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setFeaturedShelvesError({ reason });
     }).finally(() => {
@@ -625,6 +652,16 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       controller.abort();
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
+
+  useEffect(() => {
+    setSelectedPackageIds(new Set());
+  }, [categoryCode, debouncedKeyword, page, pageSize, revision]);
+
+  useEffect(() => {
+    if (packageSelectAllRef.current !== null) {
+      packageSelectAllRef.current.indeterminate = selectedPackages.length > 0 && !allPackagesSelected;
+    }
+  }, [allPackagesSelected, selectedPackages.length]);
 
   // Publication membership drives each row's publish/unpublish menu item and
   // reloads with the package list revision after every mutation.
@@ -687,6 +724,52 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const togglePackageSelection = (id: string, checked: boolean): void => {
+    setSelectedPackageIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const togglePackagePageSelection = (checked: boolean): void => {
+    setSelectedPackageIds((current) => {
+      const next = new Set(current);
+      for (const entry of packages) {
+        if (checked) next.add(entry.id);
+        else next.delete(entry.id);
+      }
+      return next;
+    });
+  };
+
+  const runSelectedPackageStatus = async (status: 'active' | 'disabled'): Promise<void> => {
+    if (packageBulkBusy || selectedPackages.length === 0) return;
+    setPackageBulkBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const target of selectedPackages) {
+        try {
+          await service.updatePackageStatus(target.id, status);
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setSelectedPackageIds(new Set());
+      invalidateSkillOptions();
+      refresh();
+    } finally {
+      setPackageBulkBusy(false);
     }
   };
 
@@ -1118,6 +1201,33 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     );
   };
 
+  const runSelectedCategoryStatus = async (
+    targets: readonly EnterpriseSkillCategory[],
+    status: 'active' | 'disabled',
+  ): Promise<void> => {
+    if (formBusy || targets.length === 0) return;
+    setFormBusy(true);
+    let success = 0;
+    let failed = 0;
+    try {
+      for (const category of targets) {
+        try {
+          await service.updateCategory(category.id, { status: status === 'active' ? 1 : 0 });
+          success += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (success > 0) showSuccessToast(formatMessage(messages.bulkSelectedResult, { count: success }));
+      if (failed > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, { success, failed }));
+      }
+      setCategoryRevision((value) => value + 1);
+    } finally {
+      setFormBusy(false);
+    }
+  };
+
   const viewSkillsInCategory = (code: string): void => {
     setCategoryCode(code);
     setPage(1);
@@ -1236,7 +1346,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             tabIndex={activeTopTab === tab ? 0 : -1}
             aria-selected={activeTopTab === tab}
             aria-controls={`ea-skills-toppanel-${tab}`}
-            onClick={() => setActiveTopTab(tab)}
+            onClick={() => selectTopTab(tab)}
           >
             {topTabLabel(tab)}
           </button>
@@ -1285,7 +1395,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
               aria-label={messages.search}
             />
             {keyword ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setDebouncedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <label className="ea-select-field">
@@ -1312,15 +1422,38 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
               {messages.retryCategories}
             </button>
           ) : null}
-          <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'packages', status: 'active' }); }}>{messages.bulkEnablePackages}</button>
-          <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'packages', status: 'disabled' }); }}>{messages.bulkDisablePackages}</button>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
         </div>
+        {!loading && errorMessage === '' ? (
+          <BulkSelectionBar
+            selectedCount={selectedPackages.length}
+            selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedPackages.length })}
+            enableAllLabel={messages.bulkEnablePackages}
+            disableAllLabel={messages.bulkDisablePackages}
+            enableSelectedLabel={messages.bulkEnableSelected}
+            disableSelectedLabel={messages.bulkDisableSelected}
+            busy={packageBulkBusy || actionBusy}
+            onEnableAll={() => { setPendingBulk({ target: 'packages', status: 'active' }); }}
+            onDisableAll={() => { setPendingBulk({ target: 'packages', status: 'disabled' }); }}
+            onEnableSelected={() => void runSelectedPackageStatus('active')}
+            onDisableSelected={() => void runSelectedPackageStatus('disabled')}
+          />
+        ) : null}
         <div className="ea-table-scroll">
           <table className="ea-table ea-skills-table">
             <caption className="ea-sr-only">{messages.title}</caption>
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={packageSelectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allPackagesSelected}
+                    disabled={loading || packages.length === 0 || packageBulkBusy}
+                    onChange={(event) => togglePackagePageSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th>{messages.name}</th>
                 <th>{messages.category}</th>
                 <th>{messages.status}</th>
@@ -1331,10 +1464,10 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr>
+                <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
               ) : errorMessage ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <TableState
                       alert
                       title={messages.loadFailed}
@@ -1344,6 +1477,15 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                 </tr>
               ) : packages.length > 0 ? packages.map((skillPackage) => (
                 <tr key={skillPackage.id}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={formatMessage(messages.selectRow, { name: skillPackage.name })}
+                      checked={selectedPackageIds.has(skillPackage.id)}
+                      disabled={packageBulkBusy}
+                      onChange={(event) => togglePackageSelection(skillPackage.id, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <span className="ea-skills-identity">
                       <SkillAvatar skillPackage={skillPackage} />
@@ -1412,7 +1554,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                 </tr>
               )) : (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <TableState
                       title={filtersActive ? messages.noResults : messages.empty}
                       {...(filtersActive ? {} : { description: messages.emptyHint })}
@@ -1422,6 +1564,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                           type="button"
                           onClick={() => {
                             setKeyword('');
+                            setDebouncedKeyword('');
                             setCategoryCode('');
                             setPage(1);
                           }}
@@ -1448,8 +1591,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       </section>
       </>
       ) : null}
-      {activeTopTab === 'preview' ? (
-        <section id="ea-skills-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-preview">
+      {previewVisited ? (
+        <section id="ea-skills-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-preview" hidden={activeTopTab !== 'preview'}>
           <SkillsClientPreviewPanel
             service={service}
             locale={locale}
@@ -1504,6 +1647,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             onViewSkills={viewSkillsInCategory}
             onBulkEnable={() => { setPendingBulk({ target: 'categories', status: 'active' }); }}
             onBulkDisable={() => { setPendingBulk({ target: 'categories', status: 'disabled' }); }}
+            onSelectedStatus={runSelectedCategoryStatus}
           />
         </section>
       ) : null}
@@ -2725,7 +2869,7 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
  * categories, reorder siblings, jump to the category-filtered skill list,
  * delete categories, and flip every category in the current login scope.
  */
-function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable, onSelectedStatus }: {
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2743,10 +2887,13 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   readonly onViewSkills: (categoryCode: string) => void;
   readonly onBulkEnable: () => void;
   readonly onBulkDisable: () => void;
+  readonly onSelectedStatus: (categories: readonly EnterpriseSkillCategory[], status: 'active' | 'disabled') => void;
 }) {
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const needle = keyword.trim().toLowerCase();
   const parentNameOf = (category: EnterpriseSkillCategory): string => {
     if (category.parentId === null) return messages.categoryTopLevel;
@@ -2769,6 +2916,34 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   const siblingIndex = (category: EnterpriseSkillCategory): { readonly index: number; readonly count: number } => {
     const siblings = categories.filter((entry) => entry.parentId === category.parentId);
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
+  };
+  const selectedCategories = visible.filter((category) => selectedIds.has(category.id));
+  const allVisibleSelected = visible.length > 0 && visible.every((category) => selectedIds.has(category.id));
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [keyword, statusFilter]);
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = selectedCategories.length > 0 && !allVisibleSelected;
+    }
+  }, [allVisibleSelected, selectedCategories.length]);
+  const toggleCategorySelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const toggleVisibleSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const category of visible) {
+        if (checked) next.add(category.id);
+        else next.delete(category.id);
+      }
+      return next;
+    });
   };
 
   return (
@@ -2802,10 +2977,29 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
-        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
       </div>
+      {!loading && error.length === 0 ? (
+        <BulkSelectionBar
+          selectedCount={selectedCategories.length}
+          selectedLabel={formatMessage(messages.bulkSelectedCount, { count: selectedCategories.length })}
+          enableAllLabel={messages.bulkEnableCategories}
+          disableAllLabel={messages.bulkDisableCategories}
+          enableSelectedLabel={messages.bulkEnableSelected}
+          disableSelectedLabel={messages.bulkDisableSelected}
+          busy={busy}
+          onEnableAll={onBulkEnable}
+          onDisableAll={onBulkDisable}
+          onEnableSelected={() => {
+            onSelectedStatus(selectedCategories, 'active');
+            setSelectedIds(new Set());
+          }}
+          onDisableSelected={() => {
+            onSelectedStatus(selectedCategories, 'disabled');
+            setSelectedIds(new Set());
+          }}
+        />
+      ) : null}
       {loading ? (
         <div className="ea-skills-state"><p role="status">{messages.loading}</p></div>
       ) : error.length > 0 ? (
@@ -2822,6 +3016,16 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
           <table className="ea-table ea-skills-categories-table">
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allVisibleSelected}
+                    disabled={visible.length === 0 || busy}
+                    onChange={(event) => toggleVisibleSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th>{messages.categories}</th>
                 <th>{messages.categoryParent}</th>
                 <th>{messages.categoryDescription}</th>
@@ -2838,6 +3042,15 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
                 const siblings = siblingIndex(category);
                 return (
                   <tr key={category.id}>
+                    <td className="ea-check-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={formatMessage(messages.selectRow, { name: category.name })}
+                        checked={selectedIds.has(category.id)}
+                        disabled={busy}
+                        onChange={(event) => toggleCategorySelection(category.id, event.currentTarget.checked)}
+                      />
+                    </td>
                     <td>
                       <span className="ea-table-title">
                         <strong>{category.name}</strong>

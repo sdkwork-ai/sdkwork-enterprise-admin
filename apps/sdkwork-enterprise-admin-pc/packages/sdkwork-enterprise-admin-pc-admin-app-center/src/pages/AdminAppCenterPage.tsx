@@ -376,39 +376,49 @@ function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, 
   useEffect(() => {
     let active = true;
     setMerchantsState({ status: 'loading', items: [], error: null });
-    setMethodsState({ status: 'loading', items: [], error: null });
-    void Promise.all([
-      service.listPaymentMerchants(provider),
-      service.listPaymentMethods(),
-    ])
-      .then(([merchants, methods]) => {
-        if (!active) return;
-        setMerchantsState({ status: 'ready', items: merchants, error: null });
-        setMethodsState({ status: 'ready', items: methods, error: null });
+    void service.listPaymentMerchants(provider)
+      .then((merchants) => {
+        if (active) setMerchantsState({ status: 'ready', items: merchants, error: null });
       })
       .catch((reason: unknown) => {
-        if (!active) return;
-        setMerchantsState({ status: 'error', items: [], error: reason });
-        setMethodsState({ status: 'error', items: [], error: reason });
+        if (active) setMerchantsState({ status: 'error', items: [], error: reason });
       });
     return () => {
       active = false;
     };
   }, [provider, providerReload, service]);
 
+  // Payment methods carry every provider and are filtered client-side by the
+  // selected provider; load them once per service/retry, not on provider switch.
+  useEffect(() => {
+    let active = true;
+    setMethodsState({ status: 'loading', items: [], error: null });
+    void service.listPaymentMethods()
+      .then((methods) => {
+        if (active) setMethodsState({ status: 'ready', items: methods, error: null });
+      })
+      .catch((reason: unknown) => {
+        if (active) setMethodsState({ status: 'error', items: [], error: reason });
+      });
+    return () => {
+      active = false;
+    };
+  }, [providerReload, service]);
+
   const current = useMemo(
     () => appsState.items.find((item) => item.providerCode === provider && item.status === 'active') ?? null,
     [appsState.items, provider],
   );
+  const currentId = current?.id ?? null;
 
   useEffect(() => {
-    if (current === null) {
+    if (currentId === null) {
       setBindingsState({ status: 'ready', items: [], error: null });
       return;
     }
     let active = true;
     setBindingsState({ status: 'loading', items: [], error: null });
-    void service.listMerchantBindings(current.id)
+    void service.listMerchantBindings(currentId)
       .then((items) => {
         if (active) setBindingsState({ status: 'ready', items, error: null });
       })
@@ -418,7 +428,7 @@ function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, 
     return () => {
       active = false;
     };
-  }, [bindingsReload, current, service]);
+  }, [bindingsReload, currentId, service]);
 
   const availableMerchants = useMemo(
     () => merchantsState.items.filter((merchant) => merchant.providerCode === provider && merchant.status === 'active'),
@@ -538,7 +548,11 @@ function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, 
   const appsLoading = appsState.status === 'loading';
   const bindingsLoading = bindingsState.status === 'loading';
   const providerDataLoading = merchantsState.status === 'loading' || methodsState.status === 'loading';
-  const providerDataError = merchantsState.status === 'error' ? merchantsState.error : null;
+  const providerDataError = merchantsState.status === 'error'
+    ? merchantsState.error
+    : methodsState.status === 'error'
+      ? methodsState.error
+      : null;
 
   return (
     <Dialog labelledBy={titleId} busy={busy} className="ea-modal is-wide" onClose={onClose}>
@@ -889,14 +903,17 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
     setReloadToken((token) => token + 1);
   }, []);
 
+  const appliedKeywordRef = useRef(appliedKeyword);
   useEffect(() => {
-    const timer = setTimeout(() => setAppliedKeyword(keyword.trim()), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      const next = keyword.trim();
+      if (next === appliedKeywordRef.current) return;
+      appliedKeywordRef.current = next;
+      setAppliedKeyword(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [keyword]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [appliedKeyword, appKind, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -925,9 +942,11 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
 
   const filtersActive = appliedKeyword.length > 0 || appKind !== 'all';
   const resetFilters = (): void => {
+    appliedKeywordRef.current = '';
     setKeyword('');
     setAppliedKeyword('');
     setAppKind('all');
+    setPage(1);
   };
   const errorText = error === null ? '' : appCenterErrorMessage(error, messages);
   const items = result?.items ?? [];
@@ -948,12 +967,12 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
               aria-label={messages.search}
             />
             {keyword.length > 0 ? (
-              <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              <button type="button" aria-label={messages.resetFilters} onClick={() => { appliedKeywordRef.current = ''; setKeyword(''); setAppliedKeyword(''); setPage(1); }}>×</button>
             ) : null}
           </label>
           <label className="ea-select-field">
             <span>{messages.kindFilter}</span>
-            <select value={appKind} onChange={(event) => setAppKind(event.target.value as AppKind | 'all')}>
+            <select value={appKind} onChange={(event) => { setAppKind(event.target.value as AppKind | 'all'); setPage(1); }}>
               <option value="all">{messages.allKinds}</option>
               {APP_KINDS.map((kind) => (
                 <option key={kind} value={kind}>{appKindLabel(kind, messages)}</option>
@@ -1054,7 +1073,7 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
           <span className="ea-toolbar-spacer" />
           <label className="ea-select-field">
             <span>{messages.pageSizeLabel}</span>
-            <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
               {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>

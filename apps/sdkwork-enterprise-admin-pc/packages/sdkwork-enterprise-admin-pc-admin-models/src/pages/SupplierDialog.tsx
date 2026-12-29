@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS,
   ENTERPRISE_ADMIN_SUPPLIER_TYPES,
+  EnterpriseAdminModelGroupsServiceError,
+  EnterpriseAdminModelGroupsValidationError,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminSupplierCommand,
   type EnterpriseAdminSupplierProtocolCode,
   type EnterpriseAdminSupplierType,
+  type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import {
@@ -17,6 +21,7 @@ import {
   type EnterpriseAdminModelsService,
   type EnterpriseAdminModelVendor,
 } from '../services/enterpriseAdminModelsService.ts';
+import { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts';
 import {
   enterpriseAdminVendorDefaultBaseUrl,
   enterpriseAdminVendorRegionLinks,
@@ -34,7 +39,21 @@ function formatMessage(template: string, values: Readonly<Record<string, string 
   return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);
 }
 
-function modelsFailureMessage(reason: unknown, messages: ModelsPageMessages): string {
+function dialogFailureMessage(reason: unknown, messages: ModelsPageMessages): string {
+  if (reason instanceof EnterpriseAdminModelGroupsServiceError) {
+    const byCode: Readonly<Record<EnterpriseAdminModelGroupsServiceError['code'], string>> = {
+      AUTH_REQUIRED: messages.authRequired,
+      PERMISSION_DENIED: messages.permissionDenied,
+      NOT_FOUND: messages.groupsNotFound,
+      VALIDATION_FAILED: messages.validationFailed,
+      CONFLICT: messages.groupsConflict,
+      UPSTREAM_FAILED: messages.upstreamRequestFailed,
+      NETWORK_FAILED: messages.networkFailed,
+      TIMEOUT: messages.timeout,
+      SERVER_FAILED: messages.serverFailed,
+    };
+    return byCode[reason.code];
+  }
   if (reason instanceof EnterpriseAdminModelsServiceError) {
     const messagesByCode: Readonly<Record<EnterpriseAdminModelsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
@@ -49,12 +68,13 @@ function modelsFailureMessage(reason: unknown, messages: ModelsPageMessages): st
     return messagesByCode[reason.code];
   }
   if (reason instanceof EnterpriseAdminModelsValidationError) return messages.validationFailed;
+  if (reason instanceof EnterpriseAdminModelGroupsValidationError) return messages.validationFailed;
   return messages.operationFailed;
 }
 
 function issueMessage(issue: MessageIssue | null, messages: ModelsPageMessages): string {
   if (issue === null) return '';
-  return 'reason' in issue ? modelsFailureMessage(issue.reason, messages) : messages[issue.key];
+  return 'reason' in issue ? dialogFailureMessage(issue.reason, messages) : messages[issue.key];
 }
 
 export function supplierTypeLabel(type: EnterpriseAdminUpstreamSupplier['supplierType'], messages: ModelsPageMessages): string {
@@ -279,6 +299,9 @@ export function SupplierDialog({
   const [busy, setBusy] = useState(false);
   const [formIssue, setFormIssue] = useState<MessageIssue | null>(null);
   const formErrorMessage = issueMessage(formIssue, messages);
+  const [modelWhitelistDraft, setModelWhitelistDraft] = useState(() => formatModelEntryLines(supplier?.modelWhitelist ?? []));
+  const [discovering, setDiscovering] = useState(false);
+  const [whitelistIssue, setWhitelistIssue] = useState<string | null>(null);
 
   const [vendors, setVendors] = useState<readonly EnterpriseAdminModelVendor[]>([]);
   const [vendorsState, setVendorsState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -489,6 +512,57 @@ export function SupplierDialog({
     });
   };
 
+  /**
+   * Loads the supplier's upstream `/v1/models` catalog through its first
+   * active account and merges the ids into the whitelist draft for the
+   * supplier's default vendor. Nothing is persisted until the form is saved.
+   */
+  const discoverSupplierModels = async (): Promise<void> => {
+    if (supplier === null || busy || discovering) return;
+    setDiscovering(true);
+    setWhitelistIssue(null);
+    try {
+      const collected: EnterpriseAdminUpstreamAccount[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const result = await service.listAccounts({ page, pageSize: 200 });
+        collected.push(...result.items);
+        if (result.items.length === 0 || collected.length >= result.total) break;
+      }
+      const account = collected.find((entry) => entry.supplierId === supplier.id && entry.status === 'active');
+      const baseUrl = (
+        account === undefined
+          ? ''
+          : account.defaultBaseUrl ?? supplier.defaultBaseUrl ?? supplier.protocols[0]?.baseUrl ?? ''
+      ).trim();
+      if (account === undefined || account.authMethodCode.trim().length === 0 || baseUrl.length === 0) {
+        setWhitelistIssue(messages.supplierModelWhitelistNoAccount);
+        showErrorToast(messages.operationFailed, messages.supplierModelWhitelistNoAccount);
+        return;
+      }
+      const result = await service.discoverModels({
+        supplierId: supplier.id,
+        accountId: account.id,
+        authMethodCode: account.authMethodCode,
+        baseUrl,
+      });
+      const vendorCode = (supplier.defaultVendorCode ?? supplier.supportedVendorCodes[0] ?? supplier.supplierCode)
+        .trim()
+        .toLowerCase();
+      const existing = parseModelEntryLines(modelWhitelistDraft) ?? [];
+      const merged = existing.filter((entry) => entry.vendorCode !== vendorCode);
+      const next = [...merged, { vendorCode, models: [...result.models] }]
+        .sort((left, right) => left.vendorCode.localeCompare(right.vendorCode));
+      setModelWhitelistDraft(formatModelEntryLines(next));
+      showSuccessToast(formatMessage(messages.supplierModelWhitelistModelsLoaded, { count: result.models.length }));
+    } catch (reason) {
+      const message = dialogFailureMessage(reason, messages);
+      setWhitelistIssue(message);
+      showErrorToast(messages.operationFailed, message);
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busy) return;
@@ -512,6 +586,11 @@ export function SupplierDialog({
     }
     if (protocols.some((protocol) => protocol.baseUrl.trim().length === 0)) {
       setFormIssue({ key: 'protocolBaseUrlRequired' });
+      return;
+    }
+    const modelWhitelist = supplier === null ? undefined : parseModelEntryLines(modelWhitelistDraft);
+    if (supplier !== null && modelWhitelist === null) {
+      setFormIssue({ key: 'supplierModelWhitelistInvalid' });
       return;
     }
     const sortOrderValue = sortOrder.trim().length === 0 ? undefined : Number(sortOrder.trim());
@@ -538,6 +617,9 @@ export function SupplierDialog({
       ...(docsUrl.trim().length > 0 ? { docsUrl: docsUrl.trim() } : {}),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
       ...(supplier !== null ? { status } : {}),
+      // An empty whitelist clears the supplier allow-list so the client
+      // projection falls back to group/member declarations or the catalog.
+      ...(modelWhitelist !== null && modelWhitelist !== undefined ? { modelWhitelist } : {}),
     };
     try {
       const saved = supplier === null
@@ -723,6 +805,36 @@ export function SupplierDialog({
               </div>
             ))}
           </fieldset>
+          {supplier !== null ? (
+            <fieldset className="ea-form-field ea-supplier-wide ea-supplier-whitelist-field">
+              <legend className="ea-form-label">{messages.supplierModelWhitelistLabel}</legend>
+              <textarea
+                aria-label={formatMessage(messages.supplierModelWhitelistDraftAria, {
+                  name: supplier.displayName.trim().length > 0 ? supplier.displayName : supplier.supplierName,
+                })}
+                rows={4}
+                value={modelWhitelistDraft}
+                placeholder={messages.supplierModelWhitelistPlaceholder}
+                disabled={busy || discovering}
+                onChange={(event) => {
+                  setModelWhitelistDraft(event.currentTarget.value);
+                  setWhitelistIssue(null);
+                }}
+              />
+              <div className="ea-supplier-whitelist-actions">
+                <button
+                  className="ea-button"
+                  type="button"
+                  disabled={busy || discovering}
+                  onClick={() => void discoverSupplierModels()}
+                >
+                  {discovering ? messages.supplierModelWhitelistLoadingModels : messages.supplierModelWhitelistLoadModels}
+                </button>
+                <small>{messages.supplierModelWhitelistHint}</small>
+              </div>
+              {whitelistIssue !== null ? <small role="alert">{whitelistIssue}</small> : null}
+            </fieldset>
+          ) : null}
           <label className="ea-form-field">
             <span>{messages.sortOrderLabel}</span>
             <input value={sortOrder} inputMode="numeric" maxLength={10} disabled={busy} onChange={(event) => setSortOrder(event.target.value)} />

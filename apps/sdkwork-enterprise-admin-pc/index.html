@@ -7,6 +7,23 @@
     <meta name="theme-color" content="#f4f7fc" />
     <meta name="description" content="企业管理控制台，统一管理成员、AI 资源、客户端与企业安全策略。" />
     <title>企业管理控制台</title>
+    <style>
+      .ea-skip-link {
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        z-index: 200;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: #146be6;
+        color: #ffffff;
+        text-decoration: none;
+        transform: translateY(-160%);
+      }
+      .ea-skip-link:focus {
+        transform: translateY(0);
+      }
+    </style>
     <link rel="preload" as="fetch" href="/runtime-env.json" crossorigin="use-credentials" />
   </head>
   <body>

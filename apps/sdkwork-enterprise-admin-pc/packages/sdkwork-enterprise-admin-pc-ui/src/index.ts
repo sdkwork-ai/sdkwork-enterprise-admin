@@ -1,3 +1,5 @@
+export { BulkSelectionBar, formatBulkSelectionLabel } from './BulkSelectionBar.tsx';
+export type { BulkSelectionBarProps } from './BulkSelectionBar.tsx';
 export { CatalogItemField, CatalogItemPickerDialog } from './CatalogItemPicker.tsx';
 export type { CatalogItemFieldProps, CatalogItemPickerDialogProps, CatalogItemPickerItem } from './CatalogItemPicker.tsx';
 export {

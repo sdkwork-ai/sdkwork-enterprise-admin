@@ -314,6 +314,7 @@ export function createH5SessionService(input: {
 }): H5SessionService {
   let session: H5Session | null = null;
   let pendingChallenge: H5LoginContextChallenge | null = null;
+  let accountScopePolicyRequest: Promise<H5AccountScopePolicy | undefined> | null = null;
   const contextStore = input.contextStore ?? createMemoryH5SessionContextStore();
 
   const syncTokenManager = (value: H5Session): void => {
@@ -386,12 +387,24 @@ export function createH5SessionService(input: {
   };
 
   return {
-    async getAccountScopePolicy() {
+    getAccountScopePolicy() {
+      if (accountScopePolicyRequest !== null) {
+        return accountScopePolicyRequest;
+      }
       const retrieveRuntime = input.client.system?.iam?.runtime?.retrieve;
       if (typeof retrieveRuntime !== 'function') {
-        return undefined;
+        return Promise.resolve(undefined);
       }
-      return resolveH5AccountScopePolicyFromRuntimeMetadata(await retrieveRuntime());
+      const request = Promise.resolve()
+        .then(async () => resolveH5AccountScopePolicyFromRuntimeMetadata(await retrieveRuntime()));
+      accountScopePolicyRequest = request;
+      const clear = (): void => {
+        if (accountScopePolicyRequest === request) {
+          accountScopePolicyRequest = null;
+        }
+      };
+      void request.then(clear, clear);
+      return request;
     },
 
     async requestPasswordReset(account, channel = 'EMAIL') {

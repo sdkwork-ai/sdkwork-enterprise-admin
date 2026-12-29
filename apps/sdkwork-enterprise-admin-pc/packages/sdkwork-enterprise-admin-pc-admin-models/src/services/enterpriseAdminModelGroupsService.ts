@@ -192,6 +192,10 @@ export interface EnterpriseAdminUpstreamAccount {
   readonly quotaUsed: string | null;
   readonly rpmLimit: string | null;
   readonly mockEnabled: boolean;
+  /** Whether this account participates in billing / Token Bank deductions (default true). */
+  readonly billingEnabled: boolean;
+  /** Organization scope that owns this upstream account. */
+  readonly organizationId: string;
   readonly timeoutMs: number | null;
   readonly regionCode: string | null;
   readonly status: EnterpriseAdminUpstreamStatus;
@@ -411,6 +415,10 @@ export interface EnterpriseAdminUpstreamAccountCommand {
   readonly timeoutMs?: number | null;
   readonly status?: EnterpriseAdminUpstreamStatus;
   readonly mockEnabled?: boolean;
+  /** Whether this account participates in billing / Token Bank deductions; omitted keeps the current value (new accounts default true). */
+  readonly billingEnabled?: boolean;
+  /** Organization that owns the account (create assertion; immutable on update). */
+  readonly organizationId?: string;
   readonly defaultBaseUrl?: string | null;
   readonly apiKey?: string;
   /**
@@ -1025,6 +1033,8 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
     quotaUsed: nullableText(value.quotaUsed),
     rpmLimit: nullableText(value.rpmLimit),
     mockEnabled: value.mockEnabled === true,
+    billingEnabled: value.billingEnabled !== false,
+    organizationId: optionalText(value.organizationId),
     timeoutMs: optionalInteger(value.timeoutMs),
     regionCode: nullableText(value.regionCode),
     status: upstreamStatus(value.status),
@@ -1347,6 +1357,14 @@ function accountBody(command: EnterpriseAdminUpstreamAccountCommand, partial: bo
   }
   if (command.status !== undefined) body.status = statusCode(command.status);
   if (command.mockEnabled !== undefined) body.mockEnabled = command.mockEnabled;
+  if (command.billingEnabled !== undefined) body.billingEnabled = command.billingEnabled;
+  if (command.organizationId !== undefined) {
+    const organizationId = requiredCommandText(command.organizationId, 'organization id');
+    if (!/^[1-9][0-9]*$/u.test(organizationId)) {
+      throw new EnterpriseAdminModelGroupsValidationError('Enter a positive numeric organization id.');
+    }
+    body.organizationId = organizationId;
+  }
   const defaultBaseUrl = optionalCommandText(command.defaultBaseUrl);
   if (defaultBaseUrl !== undefined) body.defaultBaseUrl = defaultBaseUrl;
   if (!partial && command.apiKey !== undefined && command.apiKey.trim() !== '') body.apiKey = command.apiKey.trim();
