@@ -402,6 +402,8 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
       paidAt: '2026-12-27T00:05:00Z',
       createdAt: '2026-12-27T00:00:00Z',
     })),
+    getModelProviderSettings: vi.fn(async () => ({ downloadStrategy: 'organization_pool' as const })),
+    updateModelProviderSettings: vi.fn(async (strategy) => ({ downloadStrategy: strategy })),
   };
   return { ...service, ...overrides };
 }
@@ -2945,5 +2947,40 @@ describe('admin models page with account groups', () => {
       '7',
       { status: 'active' },
     ));
+  });
+});
+
+describe('client download strategy tab', () => {
+  it('loads the default organization pool strategy, switches to per-upstream and previews the model selector', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
+    };
+    const updateModelProviderSettings = vi.fn(async (strategy: 'organization_pool' | 'per_upstream') => ({
+      downloadStrategy: strategy,
+    }));
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      updateModelProviderSettings,
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    expect(screen.getByText(/Provider ID: 42/u)).toBeTruthy();
+    expect(screen.getByText('Organization model pool')).toBeTruthy();
+    expect(screen.getAllByText('gpt-4o').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('radio', { name: /Load each upstream as its own provider/u }));
+    await screen.findByText('OpenAI');
+    expect(screen.getByText(/Each enabled upstream appears as a separate provider/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateModelProviderSettings).toHaveBeenCalledWith('per_upstream'));
   });
 });

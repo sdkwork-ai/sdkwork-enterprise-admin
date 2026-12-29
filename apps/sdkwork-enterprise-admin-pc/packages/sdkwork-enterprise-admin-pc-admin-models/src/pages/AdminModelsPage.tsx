@@ -6,6 +6,7 @@ import { AccountsWorkspace } from './AccountsWorkspace.tsx';
 import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import { DefaultVendorAccountsView } from './DefaultVendorAccountsView.tsx';
 import { ModelSystemPanel } from './ModelSystemPanel.tsx';
+import { DownloadStrategyPanel } from './DownloadStrategyPanel.tsx';
 import { SupplierDialog, supplierTypeLabel, type SupplierDialogRequest } from './SupplierDialog.tsx';
 import { runBulkOperations, runBulkStatusChange } from '../services/bulkOperations.ts';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
@@ -1090,7 +1091,7 @@ type GroupsNotice =
   | 'poolSavedSuccess'
   | 'defaultAccountsSaveSuccess';
 
-type GroupsView = 'catalog' | 'suppliers' | 'modelSystem' | 'groups' | 'defaultAccounts';
+type GroupsView = 'catalog' | 'suppliers' | 'modelSystem' | 'downloadStrategy' | 'groups' | 'defaultAccounts';
 
 function DeleteGroupsDialog({
   title,
@@ -2539,10 +2540,11 @@ function GroupConfigPanel({
   );
 }
 
-export function AdminModelsPage({ service, groupsService, locale }: {
+export function AdminModelsPage({ service, groupsService, locale, organizationId }: {
   readonly service: EnterpriseAdminModelsService;
   readonly groupsService?: EnterpriseAdminModelGroupsService | undefined;
   readonly locale: 'zh-CN' | 'en-US';
+  readonly organizationId?: string;
 }) {
   const messages = modelsMessagesFor(locale);
   const [groups, setGroups] = useState<readonly EnterpriseAdminUpstreamAccountGroup[]>([]);
@@ -2599,6 +2601,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     ...(groupsService === undefined ? [] : [
       { value: 'suppliers' as const, label: messages.viewSuppliers },
       { value: 'modelSystem' as const, label: messages.viewModelSystem },
+      { value: 'downloadStrategy' as const, label: messages.viewDownloadStrategy },
       { value: 'groups' as const, label: messages.viewGroups },
     ]),
   ];
@@ -2660,6 +2663,12 @@ export function AdminModelsPage({ service, groupsService, locale }: {
           />
         ) : activeView === 'modelSystem' ? (
           <ModelSystemPanel service={groupsService} messages={messages} />
+        ) : activeView === 'downloadStrategy' ? (
+          <DownloadStrategyPanel
+            service={groupsService}
+            messages={messages}
+            {...(organizationId === undefined ? {} : { organizationId })}
+          />
         ) : activeView === 'groups' ? (
           <AccountsWorkspace
             service={groupsService}

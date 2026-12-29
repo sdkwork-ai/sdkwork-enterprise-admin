@@ -694,6 +694,33 @@ export const modelsPageZhCn = {
   modelSystemInvalidModels: '模型清单格式无效，请使用「厂商编码=模型1,模型2」',
   modelSystemToggleAria: '切换 {name} 的启用状态',
   modelSystemDraftAria: '{name} 的模型清单',
+  viewDownloadStrategy: '客户端下载策略',
+  downloadStrategyHint: '选择组织向 BirdCoder 客户端发布已启用上游的方式。组织登录后下载对应的供应商配置，并在模型选择器中展示匹配的分组与模型。',
+  downloadStrategyLoading: '正在加载客户端下载策略...',
+  downloadStrategyLoadFailed: '客户端下载策略加载失败',
+  downloadStrategyTitle: '客户端模型下载策略',
+  downloadStrategyOrganizationPool: '组织级模型池路由',
+  downloadStrategyOrganizationPoolDescription: '将所有已启用的上游供应商聚合为一个模型供应商，供应商 ID 使用组织 ID。请求通过默认账号池路由且不绑定具体上游，客户端展示统一模型列表。',
+  downloadStrategyPerUpstream: '按上游分别加载',
+  downloadStrategyPerUpstreamDescription: '每个已启用的上游供应商作为独立模型供应商加载。每个供应商使用按上游 ID 绑定的组织级 ok- API Key。',
+  downloadStrategyDefaultBadge: '默认',
+  downloadStrategySaved: '客户端下载策略已保存',
+  downloadStrategyError: '客户端下载策略保存失败',
+  downloadStrategyAriaLabel: '客户端模型下载策略选项',
+  downloadStrategyPreviewTitle: '模型选择器预览',
+  downloadStrategyPreviewHint: '预览组织登录后在 BirdCoder 模型选择器中看到的供应商分组与模型。',
+  downloadStrategyPreviewPoolName: '组织模型池',
+  downloadStrategyPreviewModelCount: '{count} 个模型',
+  downloadStrategyPreviewEmpty: '暂无可预览的已启用上游模型',
+  downloadStrategyPreviewProviderId: '供应商 ID：{id}',
+  downloadStrategyPreviewNoUpstreamBinding: '无上游绑定 · 默认账号池',
+  downloadStrategyPreviewPerUpstreamHint: '每个已启用的上游分别展示为独立供应商',
+  downloadStrategyPreviewChooseModel: '选择模型',
+  downloadStrategyPreviewModel: '模型',
+  downloadStrategyPreviewCurrent: '当前模型',
 } as const;
+
+export type ModelsPageMessages = { readonly [Key in keyof typeof modelsPageZhCn]: string };
+
 
 export type ModelsPageMessages = { readonly [Key in keyof typeof modelsPageZhCn]: string };

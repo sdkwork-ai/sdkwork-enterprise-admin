@@ -77,3 +77,26 @@ test('updateSupplier validates model whitelist entries before dispatch', async (
   );
   assert.equal(calls.length, 0);
 });
+
+test('reads and saves the organization model provider download strategy', async () => {
+  const calls = [];
+  const service = createEnterpriseAdminModelGroupsService({
+    providers: undefined,
+    providerSettings: {
+      async retrieve() {
+        calls.push(['retrieve']);
+        return { downloadStrategy: 'organization_pool' };
+      },
+      async update(body) {
+        calls.push(['update', body]);
+        return { downloadStrategy: body.downloadStrategy };
+      },
+    },
+  });
+  assert.deepEqual(await service.getModelProviderSettings(), { downloadStrategy: 'organization_pool' });
+  assert.deepEqual(await service.updateModelProviderSettings('per_upstream'), { downloadStrategy: 'per_upstream' });
+  assert.deepEqual(calls, [
+    ['retrieve'],
+    ['update', { downloadStrategy: 'per_upstream' }],
+  ]);
+});

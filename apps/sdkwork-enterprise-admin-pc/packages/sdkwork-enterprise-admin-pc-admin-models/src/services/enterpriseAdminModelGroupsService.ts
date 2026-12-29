@@ -78,6 +78,18 @@ export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_TAGS = [
 
 export type EnterpriseAdminUpstreamStatus = 'active' | 'inactive';
 
+/** Client model-provider download strategy saved for the organization. */
+export type EnterpriseAdminModelDownloadStrategy = 'organization_pool' | 'per_upstream';
+
+export const ENTERPRISE_ADMIN_MODEL_DOWNLOAD_STRATEGIES = [
+  'organization_pool',
+  'per_upstream',
+] as const satisfies readonly EnterpriseAdminModelDownloadStrategy[];
+
+export interface EnterpriseAdminModelProviderSetting {
+  readonly downloadStrategy: EnterpriseAdminModelDownloadStrategy;
+}
+
 export interface EnterpriseAdminSupplierProtocol {
   readonly protocolCode: EnterpriseAdminSupplierProtocolCode;
   readonly baseUrl: string;
@@ -449,6 +461,8 @@ export interface EnterpriseAdminModelGroupsApis {
   readonly officialRates: Pick<SdkworkBackendClient['pricing']['officialRates'], 'list'>;
   readonly resourceCatalog: Pick<SdkworkBackendClient['ai']['upstreamResourceCatalog'], 'retrieve'>;
   readonly supplierRecharge: SdkworkBackendClient['ai']['upstreamSuppliers']['recharge'];
+  /** Optional so older injected test doubles keep working; production injects the generated client slice. */
+  readonly providerSettings?: Pick<SdkworkBackendClient['ai']['modelProviderSettings'], 'retrieve' | 'update'>;
 }
 
 export interface EnterpriseAdminModelGroupsService {
@@ -501,6 +515,13 @@ export interface EnterpriseAdminModelGroupsService {
   listOfficialRates(signal?: AbortSignal): Promise<readonly EnterpriseAdminGroupOfficialRate[]>;
   listResourceVendors(signal?: AbortSignal): Promise<readonly EnterpriseAdminResourceVendor[]>;
   /** Reads a relay account's live Token Bank balance and recharge catalog through the backend API key relay. */
+  /** Read the organization's client model-provider download strategy. */
+  getModelProviderSettings(signal?: AbortSignal): Promise<EnterpriseAdminModelProviderSetting>;
+  /** Save the organization's client model-provider download strategy. */
+  updateModelProviderSettings(
+    strategy: EnterpriseAdminModelDownloadStrategy,
+    signal?: AbortSignal,
+  ): Promise<EnterpriseAdminModelProviderSetting>;
   getRelayRechargeOverview(supplierId: string, signal?: AbortSignal): Promise<EnterpriseAdminRelayRechargeOverview>;
   createRelayRechargeOrder(supplierId: string, input: CreateUpstreamSupplierRechargeOrderRequest): Promise<EnterpriseAdminRelayRechargeOrder>;
   getRelayRechargeOrder(supplierId: string, orderId: string): Promise<EnterpriseAdminRelayRechargeOrder>;
@@ -1417,6 +1438,18 @@ function parseListPage<T>(
   };
 }
 
+export function parseEnterpriseAdminModelProviderSetting(value: unknown): EnterpriseAdminModelProviderSetting {
+  const source = isObject(value) && isObject(value.item) ? value.item : value;
+  if (!isObject(source)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider settings response is invalid.');
+  }
+  const strategy = source.downloadStrategy;
+  if (strategy === 'organization_pool' || strategy === 'per_upstream') {
+    return { downloadStrategy: strategy };
+  }
+  throw new EnterpriseAdminModelGroupsValidationError('The model provider download strategy response is invalid.');
+}
+
 export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminModelGroupsApis): EnterpriseAdminModelGroupsService {
   return {
     async listSuppliers(query) {
@@ -1842,6 +1875,34 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
           vendors.set(code.toLowerCase(), { code, label });
         }
         return [...vendors.values()].sort((left, right) => left.label.localeCompare(right.label));
+      });
+    },
+
+    async getModelProviderSettings(signal) {
+      return requestGroups(async () => {
+        const settings = apis.providerSettings;
+        if (settings === undefined) {
+          throw new EnterpriseAdminModelGroupsValidationError('The model provider settings service is unavailable.');
+        }
+        const result: unknown = await settings.retrieve(signal === undefined ? undefined : { signal });
+        return parseEnterpriseAdminModelProviderSetting(result);
+      });
+    },
+
+    async updateModelProviderSettings(strategy, signal) {
+      return requestGroups(async () => {
+        const settings = apis.providerSettings;
+        if (settings === undefined) {
+          throw new EnterpriseAdminModelGroupsValidationError('The model provider settings service is unavailable.');
+        }
+        if (!ENTERPRISE_ADMIN_MODEL_DOWNLOAD_STRATEGIES.includes(strategy)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The model provider download strategy is invalid.');
+        }
+        const result: unknown = await settings.update(
+          { downloadStrategy: strategy },
+          signal === undefined ? undefined : { signal },
+        );
+        return parseEnterpriseAdminModelProviderSetting(result);
       });
     },
 
