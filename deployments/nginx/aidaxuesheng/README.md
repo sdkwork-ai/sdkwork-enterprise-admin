@@ -22,7 +22,75 @@ with enterprise-admin-scoped variable names and install roots. `/healthz`
 and `/readyz` answer `200 ok` at the static edge itself: no gateway process
 listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
-## Current deployment — 2026-12-29
+## Current deployment — 2026-12-30
+
+- Source: `sdkwork-enterprise-admin` `main` at commit `2912e91` (pulled
+  2026-12-30; all 114 `sdkwork-space` child repositories fast-forwarded to
+  `origin/main`, except `sdkwork-birdcoder2`, whose pre-existing dirty nested
+  plugin gitlinks blocked its pull and were left untouched).
+  Pull-only updates included `sdkwork-api-cloud-gateway` (`06df98f`) and
+  `sdkwork-plugins`; neither was deployed from this lane.
+- Build commands (OEM domain explicit; profile `cloud.production`):
+
+  ```bash
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:pc:prod:cloud --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:h5:prod:cloud --oem-domain aidaxuesheng.com
+  ```
+
+  The PC typecheck initially failed on `AiApi.modelProviderSettings`: the
+  owning `sdkwork-cloudrouter` generated SDK already declares the operation,
+  but its gitignored `dist/` in this workspace predated it. The dist was
+  rebuilt through the owning package's canonical build
+  (`pnpm --dir ../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript build`);
+  no tracked file in `sdkwork-cloudrouter` changed.
+- Deployed stamp: `20261229T194434Z` (2026-12-30 03:44 CST). PC entry
+  `assets/index-C8rhFob9.js`; H5 entry `assets/index-Hk-tWBiS.js`; both
+  runtime documents declare `cloud.production`, `cross-origin`,
+  `https://api.aidaxuesheng.com`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_BRAND_NAME=AI学伴`, and binding digest
+  `19469ecd03abfb4c113b75be922887b8b83d74054f19e3771cafc73a761a5bd7`
+  (the `2912e91` OEM anchor sync). PC 464 files, H5 39 files installed under
+  `/usr/share/sdkwork/enterprise-admin/web/{pc,h5}`; previous chunks retained
+  under `web/{pc,h5}.legacy/assets/`; full pre-deploy backup (bundles +
+  nginx configs/snippets) at
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261229T194434Z/`.
+  The repository nginx files were reinstalled byte-identical and nginx was
+  reloaded (`nginx -t` OK; pre-existing `listen ... http2` deprecation
+  warnings only).
+- Bundle gates passed: PC build PASS (5 initial assets, 89.2 KiB JS gzip,
+  17.8 KiB CSS gzip, largest initial chunk 67.3 KiB gzip, 141 lazy chunks;
+  audit tool: 88.7 KiB JS gzip, within `web-desktop` budget); H5 build PASS
+  (7 initial assets, 104.1 KiB JS gzip, 2.6 KiB CSS gzip, largest initial
+  chunk 67.2 KiB gzip, 5 lazy chunks; audit: 103.5 KiB, within `web-mobile`).
+- Remote + public verification (`2026-12-30`): `http://` and `https://`
+  return `200` for `admin.aidaxuesheng.com` and `h5.aidaxuesheng.com`;
+  adaptive dispatch verified desktop→PC (`index-C8rhFob9.js`),
+  mobile→H5 (`index-Hk-tWBiS.js`), iPad→PC, `Sec-CH-UA-Mobile: ?1`→H5,
+  `h5.*`→H5 for every UA; SPA deep link (`/login`), `/healthz`, `/readyz`,
+  `/runtime-env.json`, CSP/HSTS/nosniff/referrer/permissions headers passed.
+  Credential-entry probe (spec transport: `Access-Token` header carrying the
+  served bootstrap token, placeholder account) against
+  `POST https://api.aidaxuesheng.com/app/v3/api/auth/sessions` returned
+  `40101` (invalid username or password) for both PC and H5 tokens —
+  audience validation passed; no `40103`. CORS preflight `200` with
+  `access-control-allow-origin` for both console origins.
+- Certificate inventory verified on the host (unchanged): Let's Encrypt
+  wildcard `*.aidaxuesheng.com` (+ apex SAN), issuer `YE1`, notAfter
+  `2027-03-29T12:49:38Z`, generation `20261229T134814Z-d399ecaf`, shared by
+  `admin`, `h5`, and `api` SNI; `sdkwork-certificate-renew@aidaxuesheng.com.timer`
+  present (renewAfter `2027-02-27`). No new issuance required.
+- Scope boundary: `sdkwork-api-cloud-gateway` was explicitly NOT deployed,
+  restarted, or reconfigured (container `StartedAt` unchanged,
+  image `0.1.314`); only the static PC/H5 bundles and their nginx
+  site/snippets were installed/reloaded.
+- Known pre-existing gate failure (unchanged by this deployment):
+  `check-oem-binding-standard.mjs --all --require-materialized` reports the
+  canonical topology profiles recording `SDKWORK_OEM=aidaxuesheng` (from
+  `2912e91`) where the default `sdkwork` recording is expected. The
+  domain-selected gate passes (`--oem-domain aidaxuesheng.com`: release-enabled,
+  materialized; `oem-build-context --check` passes).
+
+## Previous deployment — 2026-12-29 (superseded)
 
 - Source: `sdkwork-enterprise-admin` `main` at commit `aca6266`, pushed to
   `origin/main` before build. All `sdkwork-space` child repositories were
