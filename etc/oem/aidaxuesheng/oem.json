@@ -75,7 +75,8 @@
   },
   "surfaces": {
     "sdkwork-enterprise-admin-pc": {
-      "deployApplicationId": "396339754326560768"
+      "deployApplicationId": "396339754326560768",
+      "deployApplicationUuid": "1005b21a-b6f8-43e3-b7a5-1bb627469109"
     },
     "sdkwork-enterprise-admin-h5": {
       "deployApplicationId": "396340314811404288",

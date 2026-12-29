@@ -239,10 +239,11 @@ function AccountEditorDialog({
       setError(messages.accountGroupRequired);
       return;
     }
+    const effectiveOrganizationId = organizationId ?? account?.organizationId;
     const command = commandFromForm({
       accountName, accountCode: '', supplierId, authMethodCode, contractCostMultiplier, quotaLimit,
       rpmLimit, timeoutMs, status, mockEnabled, billingEnabled,
-      ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId } : {}),
+      ...(effectiveOrganizationId !== undefined && effectiveOrganizationId.trim() !== '' ? { organizationId: effectiveOrganizationId } : {}),
       defaultBaseUrl, apiKey,
     }, mode, messages);
     if (command === null) {
@@ -397,13 +398,13 @@ function AccountEditorDialog({
               <span>{messages.organizationIdLabel}</span>
               <input value={organizationId ?? account?.organizationId ?? ''} readOnly disabled />
             </label>
-            <div className="ea-form-field">
+            <label className="ea-form-field">
               <span>{messages.billingEnabledLabel}</span>
               <span className="ea-account-mock-option">
-                <input type="checkbox" checked={billingEnabled} disabled={busy} onChange={(event) => setBillingEnabled(event.target.checked)} />
+                <input type="checkbox" aria-label={messages.billingEnabledLabel} checked={billingEnabled} disabled={busy} onChange={(event) => setBillingEnabled(event.target.checked)} />
                 <small>{messages.billingEnabledHint}</small>
               </span>
-            </div>
+            </label>
             <label className="ea-form-field ea-account-editor-wide">
               <span>{messages.mockEnabledLabel}</span>
               <span className="ea-account-mock-option">

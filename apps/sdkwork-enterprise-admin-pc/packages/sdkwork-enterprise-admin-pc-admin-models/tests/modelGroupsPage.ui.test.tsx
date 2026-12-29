@@ -2043,13 +2043,15 @@ describe('admin models page with account groups', () => {
     const groupsService = createGroupsService({
       listAccountGroups: vi.fn(async () => ({ items: [group, secondGroup], total: 2, page: 1, pageSize: 100 })),
     });
-    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" organizationId="42" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
 
     fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
     fireEvent.click(await screen.findByRole('button', { name: /New account/u }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
+    expect((form.getByLabelText('Participates in billing') as HTMLInputElement).checked).toBe(true);
+    expect((form.getByLabelText('Organization ID') as HTMLInputElement).value).toBe('42');
     fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'OpenAI Backup' } });
     await waitFor(() => expect((form.getByLabelText(/Authentication method/u) as HTMLSelectElement).disabled).toBe(false));
     fireEvent.change(form.getByLabelText(/Authentication method/u), { target: { value: 'api_key' } });
@@ -2066,6 +2068,7 @@ describe('admin models page with account groups', () => {
       authMethodCode: 'api_key',
       contractCostMultiplier: '1.2',
       billingEnabled: true,
+      organizationId: '42',
       apiKey: 'secret-token',
       memberships: [
         { groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [] },
