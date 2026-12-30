@@ -14,6 +14,7 @@ import {
 } from '@sdkwork/enterprise-admin-pc-core';
 import type { OrganizationReader } from '../composition/authOrganization';
 import {
+  useConsoleDocumentTitle,
   useConsoleLocale,
   type ConsoleLocale,
 } from '@sdkwork/enterprise-admin-pc-shell/providers';
@@ -164,6 +165,7 @@ function AuthenticatedConsole({
   const [attempt, setAttempt] = useState(0);
   const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [organizationName, setOrganizationName] = useState<string>();
+  useConsoleDocumentTitle(profileStatus === 'ready' ? organizationName : undefined);
   const sessionId = state.session?.sessionId;
   const expiresAt = state.session?.expiresAt;
   const sessionContext = state.session?.context;

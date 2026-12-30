@@ -53,6 +53,16 @@ export const ENTERPRISE_ADMIN_SUPPLIER_TYPES = ['official', 'relay'] as const sa
 export const ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES = 50;
 /** Upper bound of batch membership declarations accepted by one account write. */
 export const ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS = 100;
+/**
+ * Whether an upstream account organization id scopes the account to one
+ * organization (positive id). Organization-scoped accounts serve internal
+ * statistics only and never participate in Token Bank billing; only the
+ * tenant-global `organization_id = 0` pool can bill.
+ */
+export function isOrganizationScopedAccountOrganization(organizationId: string | undefined): boolean {
+  const trimmed = organizationId?.trim();
+  return trimmed !== undefined && trimmed !== '' && trimmed !== '0';
+}
 /** Upper bound of supported model ids per vendor entry (mirrors the backend rule). */
 export const ENTERPRISE_ADMIN_MAX_MEMBER_MODELS = 200;
 export const ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS = [
@@ -86,8 +96,25 @@ export const ENTERPRISE_ADMIN_MODEL_DOWNLOAD_STRATEGIES = [
   'per_upstream',
 ] as const satisfies readonly EnterpriseAdminModelDownloadStrategy[];
 
+/** Reserved provider key that names the organization-level model pool group. */
+export const ENTERPRISE_ADMIN_ORGANIZATION_POOL_PROVIDER_KEY = 'organization_pool';
+/** Upper bound of model-group display-name overrides accepted by one setting write. */
+export const ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES = 64;
+const MAX_PROVIDER_GROUP_KEY_CHARS = 64;
+const MAX_PROVIDER_GROUP_NAME_CHARS = 128;
+const MAX_PROVIDER_GROUP_LOCALE_CHARS = 35;
+const MAX_PROVIDER_GROUP_I18N_LOCALES = 32;
+
+/** Customized display name of one client model group, with optional locale overrides. */
+export interface EnterpriseAdminModelProviderGroupName {
+  readonly providerKey: string;
+  readonly displayName: string;
+  readonly displayNameI18n: Readonly<Record<string, string>>;
+}
+
 export interface EnterpriseAdminModelProviderSetting {
   readonly downloadStrategy: EnterpriseAdminModelDownloadStrategy;
+  readonly groups: readonly EnterpriseAdminModelProviderGroupName[];
 }
 
 export interface EnterpriseAdminSupplierProtocol {
@@ -192,6 +219,16 @@ export interface EnterpriseAdminUpstreamAccount {
   readonly quotaUsed: string | null;
   readonly rpmLimit: string | null;
   readonly mockEnabled: boolean;
+  /**
+   * Whether the account currently owns an active, unexpired credential with a
+   * non-empty secret. Older read models without this field keep the historical
+   * enabled-account behavior; the backend read model always reports it.
+   */
+  readonly hasActiveCredential?: boolean;
+  /** Whether the most recent account connection test passed. */
+  readonly testPassed?: boolean;
+  /** Most recent account connection test timestamp (RFC 3339 UTC), null when never tested. */
+  readonly lastTestedAt?: string | null;
   /** Whether this account participates in billing / Token Bank deductions (default true). */
   readonly billingEnabled: boolean;
   /** Organization scope that owns this upstream account. */
@@ -523,11 +560,16 @@ export interface EnterpriseAdminModelGroupsService {
   listOfficialRates(signal?: AbortSignal): Promise<readonly EnterpriseAdminGroupOfficialRate[]>;
   listResourceVendors(signal?: AbortSignal): Promise<readonly EnterpriseAdminResourceVendor[]>;
   /** Reads a relay account's live Token Bank balance and recharge catalog through the backend API key relay. */
-  /** Read the organization's client model-provider download strategy. */
+  /** Read the organization's client model-provider download strategy and group names. */
   getModelProviderSettings(signal?: AbortSignal): Promise<EnterpriseAdminModelProviderSetting>;
-  /** Save the organization's client model-provider download strategy. */
+  /**
+   * Save the organization's client model-provider download strategy. When
+   * `groups` is provided it replaces the stored model-group display-name
+   * overrides; omit it (or pass undefined) to keep the current group names.
+   */
   updateModelProviderSettings(
     strategy: EnterpriseAdminModelDownloadStrategy,
+    groups?: readonly EnterpriseAdminModelProviderGroupName[],
     signal?: AbortSignal,
   ): Promise<EnterpriseAdminModelProviderSetting>;
   getRelayRechargeOverview(supplierId: string, signal?: AbortSignal): Promise<EnterpriseAdminRelayRechargeOverview>;
@@ -1019,6 +1061,17 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
   }
   const memberships = parseAccountMemberships(value.memberships);
   const declaredGroupIds = textList(value.groupIds);
+  const organizationId = optionalText(value.organizationId);
+  const hasActiveCredential = typeof value.hasActiveCredential === 'boolean'
+    ? value.hasActiveCredential
+    : value.credentialConfigured === false
+      ? false
+      : true;
+  const healthStatus = optionalInteger(value.healthStatus) ?? 0;
+  const testPassed = typeof value.testPassed === 'boolean'
+    ? value.testPassed
+    : healthStatus === 1;
+  const lastTestedAt = nullableText(value.lastTestedAt) ?? nullableText(value.lastVerifiedAt);
   return {
     id: requiredText(value.id, 'id'),
     accountCode: requiredText(value.accountCode, 'accountCode'),
@@ -1033,12 +1086,15 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
     quotaUsed: nullableText(value.quotaUsed),
     rpmLimit: nullableText(value.rpmLimit),
     mockEnabled: value.mockEnabled === true,
-    billingEnabled: value.billingEnabled !== false,
-    organizationId: optionalText(value.organizationId),
+    hasActiveCredential,
+    testPassed,
+    lastTestedAt,
+    billingEnabled: !isOrganizationScopedAccountOrganization(organizationId) && value.billingEnabled !== false,
+    organizationId,
     timeoutMs: optionalInteger(value.timeoutMs),
     regionCode: nullableText(value.regionCode),
     status: upstreamStatus(value.status),
-    healthStatus: optionalInteger(value.healthStatus) ?? 0,
+    healthStatus,
     version: requiredText(value.version, 'version'),
     groupIds: declaredGroupIds.length > 0
       ? declaredGroupIds
@@ -1456,16 +1512,94 @@ function parseListPage<T>(
   };
 }
 
+function parseModelProviderGroupI18n(value: unknown): Readonly<Record<string, string>> {
+  if (value === undefined || value === null) return {};
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider group localized names are invalid.');
+  }
+  const entries = Object.entries(value);
+  if (entries.length > MAX_PROVIDER_GROUP_I18N_LOCALES) {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider group localized names response is invalid.');
+  }
+  const result: Record<string, string> = {};
+  for (const [locale, text] of entries) {
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      throw new EnterpriseAdminModelGroupsValidationError('The model provider group localized names response is invalid.');
+    }
+    result[locale] = text.trim();
+  }
+  return result;
+}
+
+function parseModelProviderGroupName(value: unknown): EnterpriseAdminModelProviderGroupName {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider group names response is invalid.');
+  }
+  return {
+    providerKey: requiredText(value.providerKey, 'group.providerKey').trim().toLowerCase(),
+    displayName: requiredText(value.displayName, 'group.displayName').trim(),
+    displayNameI18n: parseModelProviderGroupI18n(value.displayNameI18n),
+  };
+}
+
 export function parseEnterpriseAdminModelProviderSetting(value: unknown): EnterpriseAdminModelProviderSetting {
   const source = isObject(value) && isObject(value.item) ? value.item : value;
   if (!isObject(source)) {
     throw new EnterpriseAdminModelGroupsValidationError('The model provider settings response is invalid.');
   }
   const strategy = source.downloadStrategy;
-  if (strategy === 'organization_pool' || strategy === 'per_upstream') {
-    return { downloadStrategy: strategy };
+  if (strategy !== 'organization_pool' && strategy !== 'per_upstream') {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider download strategy response is invalid.');
   }
-  throw new EnterpriseAdminModelGroupsValidationError('The model provider download strategy response is invalid.');
+  if (source.groups !== undefined && source.groups !== null && !Array.isArray(source.groups)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The model provider group names response is invalid.');
+  }
+  const groups = Array.isArray(source.groups)
+    ? source.groups.map(parseModelProviderGroupName)
+    : [];
+  return { downloadStrategy: strategy, groups };
+}
+
+function validateModelProviderGroupCommand(
+  groups: readonly EnterpriseAdminModelProviderGroupName[],
+): { providerKey: string; displayName: string; displayNameI18n: Record<string, string> }[] {
+  if (groups.length > ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES) {
+    throw new EnterpriseAdminModelGroupsValidationError(`Model provider settings support at most ${ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES} group names.`);
+  }
+  const seen = new Set<string>();
+  return groups.map((group) => {
+    const providerKey = requiredCommandText(group.providerKey, 'group providerKey').trim().toLowerCase();
+    if (providerKey.length > MAX_PROVIDER_GROUP_KEY_CHARS || !/^[a-z0-9][a-z0-9_-]*$/u.test(providerKey)) {
+      throw new EnterpriseAdminModelGroupsValidationError('The model provider group key is invalid.');
+    }
+    if (seen.has(providerKey)) {
+      throw new EnterpriseAdminModelGroupsValidationError(`Duplicate model provider group key: ${providerKey}.`);
+    }
+    seen.add(providerKey);
+    const displayName = requiredCommandText(group.displayName, 'group displayName').trim();
+    if (displayName.length > MAX_PROVIDER_GROUP_NAME_CHARS) {
+      throw new EnterpriseAdminModelGroupsValidationError('The model provider group display name is too long.');
+    }
+    const i18nEntries = Object.entries(group.displayNameI18n ?? {});
+    if (i18nEntries.length > MAX_PROVIDER_GROUP_I18N_LOCALES) {
+      throw new EnterpriseAdminModelGroupsValidationError('Too many localized model provider group names.');
+    }
+    const displayNameI18n: Record<string, string> = {};
+    for (const [rawLocale, rawText] of i18nEntries) {
+      const locale = rawLocale.trim();
+      if (locale.length === 0
+        || locale.length > MAX_PROVIDER_GROUP_LOCALE_CHARS
+        || !/^[A-Za-z0-9_-]+$/u.test(locale)) {
+        throw new EnterpriseAdminModelGroupsValidationError('The model provider group locale key is invalid.');
+      }
+      const text = typeof rawText === 'string' ? rawText.trim() : '';
+      if (text.length === 0 || text.length > MAX_PROVIDER_GROUP_NAME_CHARS) {
+        throw new EnterpriseAdminModelGroupsValidationError('The localized model provider group name is invalid.');
+      }
+      displayNameI18n[locale] = text;
+    }
+    return { providerKey, displayName, displayNameI18n };
+  });
 }
 
 export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminModelGroupsApis): EnterpriseAdminModelGroupsService {
@@ -1907,7 +2041,7 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       });
     },
 
-    async updateModelProviderSettings(strategy, signal) {
+    async updateModelProviderSettings(strategy, groups, signal) {
       return requestGroups(async () => {
         const settings = apis.providerSettings;
         if (settings === undefined) {
@@ -1917,7 +2051,10 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
           throw new EnterpriseAdminModelGroupsValidationError('The model provider download strategy is invalid.');
         }
         const result: unknown = await settings.update(
-          { downloadStrategy: strategy },
+          {
+            downloadStrategy: strategy,
+            ...(groups === undefined ? {} : { groups: validateModelProviderGroupCommand(groups) }),
+          },
           signal === undefined ? undefined : { signal },
         );
         return parseEnterpriseAdminModelProviderSetting(result);

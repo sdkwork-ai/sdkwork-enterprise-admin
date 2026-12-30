@@ -10,6 +10,21 @@
 /* The records-panel toolbar drops the shell bottom divider (mirrors the
    applications stats toolbar): its own bottom padding separates it from
    the states or table below instead of a line glued to the next element. */
+/* The knowledge settings view mounts inside a fill-page wrapper; the wrapper
+   carries the flex height chain and the inner settings panel scrolls instead
+   of being clipped by the content pane. */
+.ea-knowledge-view {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.ea-knowledge-view > .ea-panel {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .ea-memory-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
 
 .ea-memory-page-head {

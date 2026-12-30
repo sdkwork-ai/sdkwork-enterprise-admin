@@ -82,6 +82,8 @@ function group(overrides = {}) {
     groupName: 'Flagship Chat',
     status: 'active',
     supportedModels: [],
+    modelWhitelist: [],
+    modelBlacklist: [],
     ...overrides,
   };
 }
@@ -99,7 +101,7 @@ function preview(overrides = {}) {
   });
 }
 
-test('supplier allow-list wins over group declarations and merges duplicate vendor entries', () => {
+test('an unrestricted valid group uses the supplier allow-list and merges duplicate vendor entries', () => {
   const providers = preview({
     suppliers: [supplier({
       modelWhitelist: [
@@ -108,7 +110,7 @@ test('supplier allow-list wins over group declarations and merges duplicate vend
       ],
     })],
     accounts: [account({ memberships: [membership()] })],
-    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: ['ignored-group-model'] }] })],
+    groups: [group()],
     catalog: [{ vendorCode: 'openai', model: 'catalog-model', displayName: 'Catalog Model' }],
   });
   assert.equal(providers.length, 1);
@@ -150,7 +152,7 @@ test('empty allow-list falls back to enabled membership declarations, then to th
   ]);
 });
 
-test('empty allow-list and no group declaration fall back to the vendor catalog, then the deny-list applies', () => {
+test('an unrestricted valid group falls back to the declared vendor catalog, then the deny-list applies', () => {
   const providers = preview({
     suppliers: [supplier({
       defaultVendorCode: 'openai',
@@ -160,7 +162,8 @@ test('empty allow-list and no group declaration fall back to the vendor catalog,
         { vendorCode: 'anthropic', models: [] },
       ],
     })],
-    accounts: [account()],
+    accounts: [account({ memberships: [membership()] })],
+    groups: [group()],
     catalog: [
       { vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' },
       { vendorCode: 'openai', model: 'o3', displayName: 'o3' },
@@ -174,20 +177,130 @@ test('empty allow-list and no group declaration fall back to the vendor catalog,
   ]);
 });
 
-test('inactive suppliers and suppliers without an enabled account are not projected', () => {
+test('inactive suppliers and suppliers without a usable account in a valid group are not projected', () => {
   const providers = preview({
     suppliers: [
       supplier({ id: 'sup-inactive', supplierCode: 'inactive', status: 'inactive' }),
       supplier({ id: 'sup-no-account', supplierCode: 'no-account' }),
-      supplier({ id: 'sup-active', supplierCode: 'active' }),
+      supplier({ id: 'sup-no-group', supplierCode: 'no-group' }),
+      supplier({ id: 'sup-active', supplierCode: 'active', modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }] }),
     ],
     accounts: [
-      account({ id: 'acc-inactive-supplier', supplierId: 'sup-inactive' }),
-      account({ id: 'acc-disabled', supplierId: 'sup-no-account', status: 'inactive' }),
-      account({ id: 'acc-active', supplierId: 'sup-active' }),
+      account({ id: 'acc-inactive-supplier', supplierId: 'sup-inactive', memberships: [membership()] }),
+      account({ id: 'acc-disabled', supplierId: 'sup-no-account', status: 'inactive', memberships: [membership()] }),
+      account({ id: 'acc-no-group', supplierId: 'sup-no-group', memberships: [], groupIds: [] }),
+      account({ id: 'acc-active', supplierId: 'sup-active', memberships: [membership()] }),
     ],
+    groups: [group()],
   });
   assert.deepEqual(providers.map((provider) => provider.id), ['active']);
+});
+
+test('a group without an active account contributes no models and does not fall back to the catalog', () => {
+  const providers = preview({
+    suppliers: [supplier({ modelWhitelist: [] })],
+    accounts: [account({ memberships: [], groupIds: [] })],
+    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    catalog: [{ vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' }],
+  });
+  assert.deepEqual(providers, []);
+});
+
+test('a group with accounts but no passed account test is not projected', () => {
+  const providers = preview({
+    suppliers: [supplier({ modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    accounts: [
+      account({ id: 'acc-untested', testPassed: false, lastTestedAt: null, healthStatus: 0, memberships: [membership()] }),
+      account({ id: 'acc-failed', testPassed: false, lastTestedAt: '2026-12-30T00:00:00.000Z', healthStatus: 2, memberships: [membership()] }),
+    ],
+    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    catalog: [{ vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' }],
+  });
+  assert.deepEqual(providers, []);
+});
+
+test('a passed account test enables the valid group models while failed accounts are ignored', () => {
+  const providers = preview({
+    suppliers: [supplier({ modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    accounts: [
+      account({ id: 'acc-failed', testPassed: false, lastTestedAt: '2026-12-30T00:00:00.000Z', healthStatus: 2, memberships: [membership()] }),
+      account({ id: 'acc-passed', testPassed: true, lastTestedAt: '2026-12-30T01:00:00.000Z', healthStatus: 1, memberships: [membership()] }),
+    ],
+    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    catalog: [{ vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' }],
+  });
+  assert.deepEqual(providers[0].models, [{ id: 'openai/gpt-4o', name: 'gpt-4o' }]);
+});
+
+test('accounts without a configured API key credential do not project models', () => {
+  const providers = preview({
+    suppliers: [
+      supplier({ id: 'sup-1', supplierCode: 'no-key' }),
+      supplier({ id: 'sup-2', supplierCode: 'no-auth' }),
+    ],
+    accounts: [
+      account({ id: 'acc-1', supplierId: 'sup-1', hasActiveCredential: false, memberships: [membership()] }),
+      account({ id: 'acc-2', supplierId: 'sup-2', authMethodCode: '', memberships: [membership()] }),
+    ],
+    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] })],
+    catalog: [{ vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' }],
+  });
+  assert.deepEqual(providers, []);
+});
+
+test('only models declared by valid groups are listed and group/member/blacklist rules apply', () => {
+  const providers = preview({
+    suppliers: [supplier({
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'o3', 'gpt-4o-mini', 'member-model'] }],
+    })],
+    accounts: [account({
+      memberships: [
+        membership({ id: 'mem-1', accountGroupId: 'grp-1' }),
+        membership({
+          id: 'mem-2',
+          accountGroupId: 'grp-2',
+          supportedModels: [{ vendorCode: 'openai', models: ['member-model'] }],
+        }),
+      ],
+    })],
+    groups: [
+      group({
+        id: 'grp-1',
+        supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
+        modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
+        modelBlacklist: [{ vendorCode: 'openai', models: ['gpt-4o-mini'] }],
+      }),
+      group({
+        id: 'grp-2',
+        supportedModels: [{ vendorCode: 'openai', models: ['ignored-group-model'] }],
+      }),
+      group({
+        id: 'grp-empty',
+        supportedModels: [{ vendorCode: 'openai', models: ['ghost-group-model'] }],
+      }),
+    ],
+    catalog: [
+      { vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' },
+      { vendorCode: 'openai', model: 'o3', displayName: 'o3' },
+    ],
+  });
+  assert.deepEqual(providers[0].models, [
+    { id: 'openai/gpt-4o', name: 'gpt-4o' },
+    { id: 'openai/member-model', name: 'member-model' },
+  ]);
+});
+
+test('a whole-vendor group declaration expands the catalog for that vendor only', () => {
+  const providers = preview({
+    suppliers: [supplier({ supportedVendorCodes: ['openai', 'anthropic'], defaultVendorCode: 'openai' })],
+    accounts: [account({ memberships: [membership()] })],
+    groups: [group({ supportedModels: [{ vendorCode: 'openai', models: [] }] })],
+    catalog: [
+      { vendorCode: 'openai', model: 'gpt-4o', displayName: 'GPT-4o' },
+      { vendorCode: 'anthropic', model: 'claude-3-5-sonnet', displayName: 'Claude 3.5 Sonnet' },
+    ],
+  });
+  assert.deepEqual(providers[0].models, [{ id: 'openai/gpt-4o', name: 'GPT-4o' }]);
 });
 
 test('organization pool merges provider models under the organization id while per-upstream keeps separate providers', () => {
@@ -198,10 +311,11 @@ test('organization pool merges provider models under the organization id while p
       supplier({ id: 'sup-3', supplierCode: '  ', displayName: '', supplierName: 'Blank Code', sortOrder: 2, modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'o3'] }] }),
     ],
     accounts: [
-      account({ id: 'acc-1', supplierId: 'sup-1' }),
-      account({ id: 'acc-2', supplierId: 'sup-2' }),
-      account({ id: 'acc-3', supplierId: 'sup-3' }),
+      account({ id: 'acc-1', supplierId: 'sup-1', memberships: [membership()] }),
+      account({ id: 'acc-2', supplierId: 'sup-2', memberships: [membership()] }),
+      account({ id: 'acc-3', supplierId: 'sup-3', memberships: [membership()] }),
     ],
+    groups: [group()],
   };
   const perUpstream = preview({ ...input, strategy: 'per_upstream' });
   assert.deepEqual(perUpstream.map((provider) => ({ id: provider.id, name: provider.name })), [
@@ -225,7 +339,40 @@ test('each provider is capped at the server model limit', () => {
   const models = Array.from({ length: ENTERPRISE_ADMIN_MAX_PREVIEW_PROVIDER_MODELS + 5 }, (_, index) => `model-${String(index).padStart(4, '0')}`);
   const providers = preview({
     suppliers: [supplier({ modelWhitelist: [{ vendorCode: 'openai', models }] })],
-    accounts: [account()],
+    accounts: [account({ memberships: [membership()] })],
+    groups: [group()],
   });
   assert.equal(providers[0].models.length, ENTERPRISE_ADMIN_MAX_PREVIEW_PROVIDER_MODELS);
+});
+
+test('resolves customized localized group names for pool and per-upstream previews', () => {
+  const input = {
+    suppliers: [supplier({ supplierCode: 'openai-official', displayName: 'OpenAI' })],
+    accounts: [account({ memberships: [membership()] })],
+    groups: [group()],
+    catalog: [{ vendorCode: 'openai', model: 'gpt-4o' }],
+    poolId: '42',
+    poolName: 'Organization model pool',
+    groupNames: [
+      {
+        providerKey: 'organization_pool',
+        displayName: 'Pool base',
+        displayNameI18n: { 'zh-CN': '组织池' },
+      },
+      {
+        providerKey: 'openai-official',
+        displayName: 'OpenAI base',
+        displayNameI18n: { 'zh-CN': '开放AI' },
+      },
+    ],
+  };
+  const poolEn = buildModelProviderPreview({ ...input, strategy: 'organization_pool', locale: 'en-US' });
+  assert.equal(poolEn.length, 1);
+  assert.equal(poolEn[0].name, 'Pool base');
+  const poolZh = buildModelProviderPreview({ ...input, strategy: 'organization_pool', locale: 'zh-CN' });
+  assert.equal(poolZh[0].name, '组织池');
+  const perEn = buildModelProviderPreview({ ...input, strategy: 'per_upstream', locale: 'en-US' });
+  assert.equal(perEn[0].name, 'OpenAI base');
+  const perZh = buildModelProviderPreview({ ...input, strategy: 'per_upstream', locale: 'zh-CN' });
+  assert.equal(perZh[0].name, '开放AI');
 });

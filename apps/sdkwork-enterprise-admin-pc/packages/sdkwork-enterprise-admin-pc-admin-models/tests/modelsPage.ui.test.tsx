@@ -438,4 +438,41 @@ describe('admin models page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enable all' }));
     await waitFor(() => expect(updateModel).toHaveBeenCalledWith('21', { status: 'active' }));
   });
+
+  it('paginates the model catalog through server pages, page size and next/previous controls', async () => {
+    const secondModel: EnterpriseAdminModel = {
+      ...model,
+      id: '12',
+      model: 'gpt-4o',
+      name: 'gpt-4o',
+      displayName: 'GPT-4o',
+    };
+    const listModels = vi.fn(async (query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> => (
+      query.page === 2
+        ? { items: [secondModel], total: 25, page: 2, pageSize: query.pageSize }
+        : { items: [model], total: 25, page: 1, pageSize: query.pageSize }
+    ));
+    const service = createService({ listModels });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+    expect(screen.getByText('25 records')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByRole('button', { name: 'GPT-4o' })).toBeTruthy();
+    await waitFor(() => expect(listModels).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 20 })));
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('per page'), { target: { value: '10' } });
+    await waitFor(() => expect(listModels).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 10 })));
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+  });
 });

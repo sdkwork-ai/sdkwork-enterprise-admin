@@ -22,6 +22,7 @@ import {
   type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
+  isOrganizationScopedAccountOrganization,
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import type { EnterpriseAdminModelsService } from '../services/enterpriseAdminModelsService.ts';
 import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/costMultiplierFormat.ts';
@@ -3449,7 +3450,7 @@ function CreateRelayAccountDialog({
         supplierId: selectedSupplier.id,
         authMethodCode,
         contractCostMultiplier: '1',
-        billingEnabled: true,
+        billingEnabled: !isOrganizationScopedAccountOrganization(organizationId),
         ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId: organizationId.trim() } : {}),
         ...(apiKeyApplicable && apiKey.trim().length > 0 ? { apiKey: apiKey.trim() } : {}),
         memberships: selectedGroups.map((group) => ({
@@ -3709,7 +3710,7 @@ function CreateDefaultVendorAccountDialog({
         supplierId: supplier.id,
         authMethodCode: draft.authMethodCode,
         contractCostMultiplier: '1',
-        billingEnabled: true,
+        billingEnabled: !isOrganizationScopedAccountOrganization(organizationId),
         ...(organizationId !== undefined && organizationId.trim() !== '' ? { organizationId: organizationId.trim() } : {}),
         defaultBaseUrl: trimmedBaseUrl.length > 0 ? trimmedBaseUrl : null,
         ...(apiKeyApplicable && apiKey.trim() !== '' ? { apiKey: apiKey.trim() } : {}),

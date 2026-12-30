@@ -2684,12 +2684,12 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
         aria-labelledby={groupsService === undefined ? undefined : `${tabsId}-view-${activeView}`}
       >
         {groupsService === undefined || visitedViews.has('catalog') ? (
-          <div hidden={groupsService !== undefined && activeView !== 'catalog'}>
+          <div className="ea-models-view" hidden={groupsService !== undefined && activeView !== 'catalog'}>
             <ModelCatalogView key="catalog" service={service} locale={locale} />
           </div>
         ) : null}
         {groupsService !== undefined && visitedViews.has('suppliers') ? (
-          <div hidden={activeView !== 'suppliers'}>
+          <div className="ea-models-view" hidden={activeView !== 'suppliers'}>
             <SuppliersPanel
               service={groupsService}
               modelsService={service}
@@ -2702,7 +2702,7 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
           </div>
         ) : null}
         {groupsService !== undefined && visitedViews.has('downloadStrategy') ? (
-          <div hidden={activeView !== 'downloadStrategy'}>
+          <div className="ea-models-view" hidden={activeView !== 'downloadStrategy'}>
             <DownloadStrategyPanel
               service={groupsService}
               modelsService={service}
@@ -2712,7 +2712,7 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
           </div>
         ) : null}
         {groupsService !== undefined && visitedViews.has('groups') ? (
-          <div hidden={activeView !== 'groups'}>
+          <div className="ea-models-view" hidden={activeView !== 'groups'}>
             <AccountsWorkspace
               service={groupsService}
               groups={groups}
@@ -2727,7 +2727,7 @@ export function AdminModelsPage({ service, groupsService, locale, organizationId
           </div>
         ) : null}
         {groupsService !== undefined && visitedViews.has('defaultAccounts') ? (
-          <div hidden={activeView !== 'defaultAccounts'}>
+          <div className="ea-models-view" hidden={activeView !== 'defaultAccounts'}>
             <DefaultVendorAccountsView
               service={groupsService}
               modelsService={service}

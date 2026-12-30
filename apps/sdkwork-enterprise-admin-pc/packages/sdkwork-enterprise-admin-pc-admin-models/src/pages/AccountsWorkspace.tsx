@@ -12,6 +12,7 @@ import {
   type EnterpriseAdminUpstreamAccountCommand,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
+  isOrganizationScopedAccountOrganization,
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/costMultiplierFormat.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
@@ -44,6 +45,23 @@ function accountQuota(account: EnterpriseAdminUpstreamAccount): string {
 function statusLabel(account: EnterpriseAdminUpstreamAccount, messages: ModelsPageMessages): string {
   if (account.status === 'active' && account.healthStatus === 1) return messages.healthyStatus;
   return account.status === 'active' ? messages.statusActive : messages.statusInactive;
+}
+
+function accountTestPassed(account: EnterpriseAdminUpstreamAccount): boolean {
+  return typeof account.testPassed === 'boolean' ? account.testPassed : account.healthStatus === 1;
+}
+
+function accountTestLabel(account: EnterpriseAdminUpstreamAccount, messages: ModelsPageMessages): string {
+  if (accountTestPassed(account)) return messages.accountTestPassed;
+  const tested = account.lastTestedAt !== null && account.lastTestedAt !== undefined && account.lastTestedAt !== '';
+  return tested || account.healthStatus === 2 ? messages.accountTestFailed : messages.accountTestNotTested;
+}
+
+function formatAccountTestedAt(value: string | null | undefined, locale: string): string {
+  if (value === null || value === undefined || value.trim() === '') return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(locale);
 }
 
 function GroupFilterGlyph() {
@@ -162,7 +180,11 @@ function AccountEditorDialog({
   const [timeoutMs, setTimeoutMs] = useState(account?.timeoutMs === null || account?.timeoutMs === undefined ? '120000' : String(account.timeoutMs));
   const [status, setStatus] = useState<'active' | 'inactive'>(account?.status ?? 'active');
   const [mockEnabled, setMockEnabled] = useState(account?.mockEnabled ?? false);
-  const [billingEnabled, setBillingEnabled] = useState(account?.billingEnabled ?? true);
+  const resolvedOrganizationId = organizationId ?? account?.organizationId;
+  const billingLockedByOrganization = isOrganizationScopedAccountOrganization(resolvedOrganizationId);
+  const [billingEnabled, setBillingEnabled] = useState(
+    () => !billingLockedByOrganization && (account?.billingEnabled ?? true),
+  );
   const [defaultBaseUrl, setDefaultBaseUrl] = useState(account?.defaultBaseUrl ?? '');
   const [apiKey, setApiKey] = useState('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => {
@@ -239,10 +261,12 @@ function AccountEditorDialog({
       setError(messages.accountGroupRequired);
       return;
     }
-    const effectiveOrganizationId = organizationId ?? account?.organizationId;
+    const effectiveOrganizationId = resolvedOrganizationId;
+    const organizationScoped = isOrganizationScopedAccountOrganization(effectiveOrganizationId);
     const command = commandFromForm({
       accountName, accountCode: '', supplierId, authMethodCode, contractCostMultiplier, quotaLimit,
-      rpmLimit, timeoutMs, status, mockEnabled, billingEnabled,
+      rpmLimit, timeoutMs, status, mockEnabled,
+      billingEnabled: organizationScoped ? false : billingEnabled,
       ...(effectiveOrganizationId !== undefined && effectiveOrganizationId.trim() !== '' ? { organizationId: effectiveOrganizationId } : {}),
       defaultBaseUrl, apiKey,
     }, mode, messages);
@@ -396,13 +420,19 @@ function AccountEditorDialog({
             </label>
             <label className="ea-form-field">
               <span>{messages.organizationIdLabel}</span>
-              <input value={organizationId ?? account?.organizationId ?? ''} readOnly disabled />
+              <input value={resolvedOrganizationId ?? ''} readOnly disabled />
             </label>
             <label className="ea-form-field">
               <span>{messages.billingEnabledLabel}</span>
               <span className="ea-account-mock-option">
-                <input type="checkbox" aria-label={messages.billingEnabledLabel} checked={billingEnabled} disabled={busy} onChange={(event) => setBillingEnabled(event.target.checked)} />
-                <small>{messages.billingEnabledHint}</small>
+                <input
+                  type="checkbox"
+                  aria-label={messages.billingEnabledLabel}
+                  checked={billingLockedByOrganization ? false : billingEnabled}
+                  disabled={busy || billingLockedByOrganization}
+                  onChange={(event) => setBillingEnabled(event.target.checked)}
+                />
+                <small>{billingLockedByOrganization ? messages.billingEnabledOrganizationHint : messages.billingEnabledHint}</small>
               </span>
             </label>
             <label className="ea-form-field ea-account-editor-wide">
@@ -1494,17 +1524,19 @@ export function AccountsWorkspace({
                 <th>{messages.authMethodColumn}</th>
                 <th>{messages.costMultiplierColumn}</th>
                 <th>{messages.quotaColumn}</th>
+                <th>{messages.accountTestColumn}</th>
+                <th>{messages.accountLastTestedColumn}</th>
                 <th>{messages.status}</th>
                 <th>{messages.actions}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8}><div className="ea-table-state is-loading"><strong>{messages.accountsLoading}</strong></div></td></tr>
+                <tr><td colSpan={10}><div className="ea-table-state is-loading"><strong>{messages.accountsLoading}</strong></div></td></tr>
               ) : loadError !== null ? (
-                <tr><td colSpan={8}><div className="ea-table-state" role="alert"><strong>{messages.accountsLoadFailed}</strong><button type="button" className="ea-button" onClick={reload}>{messages.retry}</button></div></td></tr>
+                <tr><td colSpan={10}><div className="ea-table-state" role="alert"><strong>{messages.accountsLoadFailed}</strong><button type="button" className="ea-button" onClick={reload}>{messages.retry}</button></div></td></tr>
               ) : visibleAccounts.length === 0 ? (
-                <tr><td colSpan={8}><div className="ea-table-state"><strong>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyTitle : messages.accountNoMatch}</strong><p>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyHint : messages.accountNoMatchHint}</p></div></td></tr>
+                <tr><td colSpan={10}><div className="ea-table-state"><strong>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyTitle : messages.accountNoMatch}</strong><p>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyHint : messages.accountNoMatchHint}</p></div></td></tr>
               ) : visibleAccounts.map((account) => {
                 const supplier = suppliers.find((item) => item.id === account.supplierId);
                 const rowBusy = busy || bulkBusy || busyId === account.id;
@@ -1524,13 +1556,19 @@ export function AccountsWorkspace({
                         <strong>{account.accountName}</strong>
                         <small>{account.accountCode}</small>
                         {account.mockEnabled ? <span className="ea-account-mock-badge">{messages.mockBadge}</span> : null}
-                        {!account.billingEnabled ? <span className="ea-account-billing-off-badge">{messages.billingDisabledBadge}</span> : null}
+                        {!account.billingEnabled || isOrganizationScopedAccountOrganization(account.organizationId) ? <span className="ea-account-billing-off-badge">{messages.billingDisabledBadge}</span> : null}
                       </button>
                     </td>
                     <td><strong>{supplier?.displayName || supplier?.supplierName || account.supplierCode}</strong><small>{account.supplierCode}</small></td>
                     <td>{account.authMethodCode}</td>
                     <td>{formatCostMultiplier(account.contractCostMultiplier)}</td>
                     <td><strong>{format(messages.accountQuotaValue, { used: accountQuota(account), limit: account.quotaLimit ?? '-' })}</strong><small>{format(messages.rpmValue, { rpm: account.rpmLimit ?? '-' })}</small></td>
+                    <td>
+                      <span className={`ea-status-badge is-${accountTestPassed(account) ? 'active' : 'inactive'}`}>
+                        <i />{accountTestLabel(account, messages)}
+                      </span>
+                    </td>
+                    <td>{formatAccountTestedAt(account.lastTestedAt, messages.locale)}</td>
                     <td>
                       <span className={`ea-status-badge is-${account.status === 'active' ? 'active' : 'inactive'}${account.status === 'active' && account.healthStatus === 1 ? ' is-healthy' : ''}`}>
                         <i />{statusLabel(account, messages)}

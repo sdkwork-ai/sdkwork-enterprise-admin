@@ -18,6 +18,12 @@ test('client-downloads page loads its scoped layout stylesheet', () => {
   assert.match(pageSource, /ea-client-downloads-artifact-grid/u);
 });
 
+test('client-downloads keeps the shared scrolling pane instead of clipping a fill-page', () => {
+  // The page stacks hero, catalog, versions and management sections; it must
+  // scroll through .ea-content rather than clip under the fill-page contract.
+  assert.doesNotMatch(pageSource, /ea-client-downloads-page ea-fill-page/u);
+});
+
 test('the download-first hero and installer cards keep responsive layout rules', () => {
   assert.match(
     stylesSource,

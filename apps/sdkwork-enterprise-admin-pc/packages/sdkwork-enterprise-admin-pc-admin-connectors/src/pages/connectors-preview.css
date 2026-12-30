@@ -4,7 +4,16 @@
    local-runtime tag, two-line summary, details / primary pair). Geometry maps
    the client panel (`ui/index.html`) onto the console theme tokens, the
    same way the skills storefront preview maps its client. */
-.ea-connectors-preview { padding: 16px 18px 18px; container-type: inline-size; }
+/* The preview panel is the only child of its fill-page table panel; it takes
+   the remaining height and scrolls its catalog instead of being clipped. */
+.ea-connectors-preview {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
 .ea-connectors-preview-toolbar {
   display: flex;
   flex-wrap: wrap;

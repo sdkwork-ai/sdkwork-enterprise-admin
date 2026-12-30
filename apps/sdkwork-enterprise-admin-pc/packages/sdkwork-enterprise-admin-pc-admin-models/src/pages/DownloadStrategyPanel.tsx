@@ -2,10 +2,13 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core'
 import type { ModelsPageMessages } from '../i18n/index.ts'
 import {
+  ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES,
+  ENTERPRISE_ADMIN_ORGANIZATION_POOL_PROVIDER_KEY,
   EnterpriseAdminModelGroupsServiceError,
   EnterpriseAdminModelGroupsValidationError,
   type EnterpriseAdminModelDownloadStrategy,
   type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminModelProviderGroupName,
   type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
@@ -57,10 +60,165 @@ function strategyFailureMessage(reason: unknown, messages: ModelsPageMessages): 
   return messages.operationFailed
 }
 
+interface GroupNameDraft {
+  readonly displayName: string
+  readonly enUs: string
+  readonly zhCn: string
+}
+
+interface GroupNameDefinition {
+  readonly providerKey: string
+  readonly label: string
+  readonly fallbackName: string
+}
+
+function supplierFallbackName(supplier: EnterpriseAdminUpstreamSupplier): string {
+  return supplier.displayName.trim()
+    || supplier.supplierName.trim()
+    || supplier.supplierCode.trim()
+    || supplier.id
+}
+
+function supplierProviderKey(supplier: EnterpriseAdminUpstreamSupplier): string {
+  const code = supplier.supplierCode.trim().toLowerCase()
+  return code.length > 0 ? code : `upstream-${supplier.id.toLowerCase()}`
+}
+
+function buildGroupDefinitions(
+  suppliers: readonly EnterpriseAdminUpstreamSupplier[],
+  messages: ModelsPageMessages,
+): readonly GroupNameDefinition[] {
+  const definitions: GroupNameDefinition[] = [{
+    providerKey: ENTERPRISE_ADMIN_ORGANIZATION_POOL_PROVIDER_KEY,
+    label: messages.downloadStrategyPoolGroupTitle,
+    fallbackName: messages.downloadStrategyPreviewPoolName,
+  }];
+  const seen = new Set<string>([ENTERPRISE_ADMIN_ORGANIZATION_POOL_PROVIDER_KEY]);
+  const sorted = [...suppliers].sort((left, right) => (
+    left.sortOrder - right.sortOrder || left.id.localeCompare(right.id)
+  ));
+  for (const supplier of sorted) {
+    if (supplier.status !== 'active') continue;
+    const providerKey = supplierProviderKey(supplier);
+    if (seen.has(providerKey)) continue;
+    seen.add(providerKey);
+    definitions.push({
+      providerKey,
+      label: supplierFallbackName(supplier),
+      fallbackName: supplierFallbackName(supplier),
+    });
+    if (definitions.length >= ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES) break;
+  }
+  return definitions;
+}
+
+function savedOverridesMap(
+  groups: readonly EnterpriseAdminModelProviderGroupName[],
+): ReadonlyMap<string, EnterpriseAdminModelProviderGroupName> {
+  return new Map(groups.map((group) => [group.providerKey.trim().toLowerCase(), group]));
+}
+
+function localeValue(
+  group: EnterpriseAdminModelProviderGroupName | undefined,
+  locale: string,
+): string {
+  if (group === undefined) return '';
+  const match = Object.entries(group.displayNameI18n)
+    .find(([key]) => key.toLowerCase() === locale.toLowerCase());
+  return match?.[1] ?? '';
+}
+
+function createGroupDrafts(
+  definitions: readonly GroupNameDefinition[],
+  overrides: ReadonlyMap<string, EnterpriseAdminModelProviderGroupName>,
+): Record<string, GroupNameDraft> {
+  const drafts: Record<string, GroupNameDraft> = {};
+  for (const definition of definitions) {
+    const override = overrides.get(definition.providerKey);
+    drafts[definition.providerKey] = {
+      displayName: override?.displayName ?? definition.fallbackName,
+      enUs: localeValue(override, 'en-US'),
+      zhCn: localeValue(override, 'zh-CN'),
+    };
+  }
+  return drafts;
+}
+
+function buildLiveGroupNames(
+  definitions: readonly GroupNameDefinition[],
+  drafts: Readonly<Record<string, GroupNameDraft>>,
+): readonly EnterpriseAdminModelProviderGroupName[] {
+  const result: EnterpriseAdminModelProviderGroupName[] = [];
+  for (const definition of definitions) {
+    const draft = drafts[definition.providerKey] ?? {
+      displayName: definition.fallbackName,
+      enUs: '',
+      zhCn: '',
+    };
+    const displayNameI18n: Record<string, string> = {};
+    const enUs = draft.enUs.trim();
+    const zhCn = draft.zhCn.trim();
+    if (enUs.length > 0) displayNameI18n['en-US'] = enUs;
+    if (zhCn.length > 0) displayNameI18n['zh-CN'] = zhCn;
+    result.push({
+      providerKey: definition.providerKey,
+      displayName: draft.displayName.trim() || definition.fallbackName,
+      displayNameI18n,
+    });
+  }
+  return result;
+}
+
+function buildGroupsCommand(
+  definitions: readonly GroupNameDefinition[],
+  drafts: Readonly<Record<string, GroupNameDraft>>,
+  saved: ReadonlyMap<string, EnterpriseAdminModelProviderGroupName>,
+): readonly EnterpriseAdminModelProviderGroupName[] | null {
+  const result: EnterpriseAdminModelProviderGroupName[] = [];
+  const includedKeys = new Set<string>();
+  for (const definition of definitions) {
+    const draft = drafts[definition.providerKey];
+    if (draft === undefined) continue;
+    const displayName = draft.displayName.trim();
+    const enUs = draft.enUs.trim();
+    const zhCn = draft.zhCn.trim();
+    if (displayName.length === 0
+      || displayName.length > 128
+      || enUs.length > 128
+      || zhCn.length > 128) {
+      return null;
+    }
+    const existing = saved.get(definition.providerKey);
+    const displayNameI18n: Record<string, string> = {};
+    for (const [locale, text] of Object.entries(existing?.displayNameI18n ?? {})) {
+      if (locale.toLowerCase() !== 'en-us' && locale.toLowerCase() !== 'zh-cn') {
+        displayNameI18n[locale] = text;
+      }
+    }
+    if (enUs.length > 0) displayNameI18n['en-US'] = enUs;
+    if (zhCn.length > 0) displayNameI18n['zh-CN'] = zhCn;
+    const unchangedDefault = displayName === definition.fallbackName
+      && enUs.length === 0
+      && zhCn.length === 0
+      && Object.keys(displayNameI18n).length === 0;
+    if (unchangedDefault) continue;
+    result.push({ providerKey: definition.providerKey, displayName, displayNameI18n });
+    includedKeys.add(definition.providerKey);
+  }
+  for (const [providerKey, override] of saved) {
+    if (includedKeys.has(providerKey)) continue;
+    if (definitions.some((definition) => definition.providerKey === providerKey)) continue;
+    result.push(override);
+  }
+  if (result.length > ENTERPRISE_ADMIN_MAX_MODEL_PROVIDER_GROUP_NAMES) return null;
+  return result;
+}
+
 /**
  * Client download strategy tab: switches how the organization publishes its
  * enabled upstreams to BirdCoder (one organization-pool provider or one
- * provider per upstream) and previews the resulting model selector.
+ * provider per upstream), customizes each client model-group display name
+ * (with base and localized names), and previews the resulting model selector.
  *
  * The preview mirrors the Cloud Router app-api provider projection: it reads
  * the organization's accounts, groups and published model catalog in addition
@@ -84,11 +242,16 @@ export function DownloadStrategyPanel({
   const [accounts, setAccounts] = useState<readonly EnterpriseAdminUpstreamAccount[]>([])
   const [groups, setGroups] = useState<readonly EnterpriseAdminUpstreamAccountGroup[]>([])
   const [catalog, setCatalog] = useState<readonly ModelProviderPreviewCatalogModel[]>([])
+  const [savedGroupNames, setSavedGroupNames] = useState<readonly EnterpriseAdminModelProviderGroupName[]>([])
+  const [groupDrafts, setGroupDrafts] = useState<Readonly<Record<string, GroupNameDraft>>>({})
+  const [groupsDirty, setGroupsDirty] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [revision, setRevision] = useState(0)
   const strategyGroupName = useId()
+  const groupFieldPrefix = useId()
   const refresh = useCallback((): void => setRevision((value) => value + 1), [])
 
   useEffect(() => {
@@ -96,6 +259,7 @@ export function DownloadStrategyPanel({
     let current = true
     setLoading(true)
     setLoadError(null)
+    setFormError(null)
     Promise.all([
       service.getModelProviderSettings(controller.signal),
       (async (): Promise<readonly EnterpriseAdminUpstreamSupplier[]> => {
@@ -148,6 +312,13 @@ export function DownloadStrategyPanel({
       setAccounts(nextAccounts)
       setGroups(nextGroups)
       setCatalog(nextCatalog)
+      setSavedGroupNames(settings.groups)
+      setGroupDrafts(createGroupDrafts(
+        buildGroupDefinitions(nextSuppliers, messages),
+        savedOverridesMap(settings.groups),
+      ))
+      setGroupsDirty(false)
+      setFormError(null)
       setLoading(false)
     }).catch((reason: unknown) => {
       if (!current || controller.signal.aborted) return
@@ -160,6 +331,19 @@ export function DownloadStrategyPanel({
     }
   }, [messages, modelsService, revision, service])
 
+  const groupDefinitions = useMemo(
+    () => buildGroupDefinitions(suppliers, messages),
+    [messages, suppliers],
+  )
+  const savedByName = useMemo(
+    () => savedOverridesMap(savedGroupNames),
+    [savedGroupNames],
+  )
+  const previewGroupNames = useMemo(
+    () => buildLiveGroupNames(groupDefinitions, groupDrafts),
+    [groupDefinitions, groupDrafts],
+  )
+
   const previewProviders = useMemo(
     () => buildModelProviderPreview({
       strategy,
@@ -169,21 +353,56 @@ export function DownloadStrategyPanel({
       catalog,
       poolId: organizationId?.trim() || 'organization',
       poolName: messages.downloadStrategyPreviewPoolName,
+      groupNames: previewGroupNames,
+      locale: messages.locale,
     }),
-    [accounts, catalog, groups, messages.downloadStrategyPreviewPoolName, organizationId, strategy, suppliers],
+    [
+      accounts,
+      catalog,
+      groups,
+      messages.downloadStrategyPreviewPoolName,
+      messages.locale,
+      organizationId,
+      previewGroupNames,
+      strategy,
+      suppliers,
+    ],
   )
   const previewModels = useMemo(
     () => previewProviders.flatMap((provider) => provider.models),
     [previewProviders],
   )
 
+  const updateDraft = (providerKey: string, field: keyof GroupNameDraft, value: string): void => {
+    setGroupDrafts((current) => {
+      const definition = groupDefinitions.find((item) => item.providerKey === providerKey)
+      const existing = current[providerKey] ?? {
+        displayName: savedByName.get(providerKey)?.displayName ?? definition?.fallbackName ?? '',
+        enUs: localeValue(savedByName.get(providerKey), 'en-US'),
+        zhCn: localeValue(savedByName.get(providerKey), 'zh-CN'),
+      }
+      return { ...current, [providerKey]: { ...existing, [field]: value } }
+    })
+    setGroupsDirty(true)
+    setFormError(null)
+  }
+
   const saveStrategy = async (): Promise<void> => {
     if (saving || loading) return
+    const commandGroups = buildGroupsCommand(groupDefinitions, groupDrafts, savedByName)
+    if (commandGroups === null) {
+      setFormError(messages.downloadStrategyGroupNameInvalid)
+      return
+    }
+    setFormError(null)
     setSaving(true)
     try {
-      const saved = await service.updateModelProviderSettings(strategy)
+      const saved = await service.updateModelProviderSettings(strategy, commandGroups)
       setStrategy(saved.downloadStrategy)
       setSavedStrategy(saved.downloadStrategy)
+      setSavedGroupNames(saved.groups)
+      setGroupDrafts(createGroupDrafts(groupDefinitions, savedOverridesMap(saved.groups)))
+      setGroupsDirty(false)
       showSuccessToast(messages.downloadStrategySaved)
     } catch (reason) {
       showErrorToast(messages.downloadStrategyError, strategyFailureMessage(reason, messages))
@@ -233,6 +452,7 @@ export function DownloadStrategyPanel({
       defaultBadge: false,
     },
   ]
+  const dirty = strategy !== savedStrategy || groupsDirty
 
   return (
     <section className="ea-panel ea-table-panel ea-download-strategy">
@@ -244,41 +464,117 @@ export function DownloadStrategyPanel({
         <button
           className="ea-button is-primary"
           type="button"
-          disabled={saving || strategy === savedStrategy}
+          disabled={saving || !dirty}
           onClick={() => void saveStrategy()}
         >
           {saving ? messages.saving : messages.save}
         </button>
       </div>
       <div className="ea-download-strategy-layout">
-        <fieldset className="ea-download-strategy-options" aria-label={messages.downloadStrategyAriaLabel}>
-          {options.map((option) => {
-            const selected = strategy === option.value
-            return (
-              <label
-                key={option.value}
-                className={`ea-download-strategy-option${selected ? ' is-selected' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name={strategyGroupName}
-                  value={option.value}
-                  checked={selected}
-                  onChange={() => setStrategy(option.value)}
-                />
-                <span className="ea-download-strategy-option-body">
-                  <strong>
-                    {option.title}
-                    {option.defaultBadge ? (
-                      <span className="ea-download-strategy-badge">{messages.downloadStrategyDefaultBadge}</span>
-                    ) : null}
-                  </strong>
-                  <span className="ea-muted">{option.description}</span>
-                </span>
-              </label>
-            )
-          })}
-        </fieldset>
+        <div className="ea-download-strategy-controls">
+          <fieldset className="ea-download-strategy-options" aria-label={messages.downloadStrategyAriaLabel}>
+            {options.map((option) => {
+              const selected = strategy === option.value
+              return (
+                <label
+                  key={option.value}
+                  className={`ea-download-strategy-option${selected ? ' is-selected' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name={strategyGroupName}
+                    value={option.value}
+                    checked={selected}
+                    onChange={() => setStrategy(option.value)}
+                  />
+                  <span className="ea-download-strategy-option-body">
+                    <strong>
+                      {option.title}
+                      {option.defaultBadge ? (
+                        <span className="ea-download-strategy-badge">{messages.downloadStrategyDefaultBadge}</span>
+                      ) : null}
+                    </strong>
+                    <span className="ea-muted">{option.description}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+          <div className="ea-download-strategy-group-names">
+            <div className="ea-download-strategy-group-names-head">
+              <strong>{messages.downloadStrategyGroupNamesTitle}</strong>
+              <p className="ea-muted">{messages.downloadStrategyGroupNamesHint}</p>
+            </div>
+            <div className="ea-download-strategy-group-list">
+              {groupDefinitions.map((definition) => {
+                const draft = groupDrafts[definition.providerKey] ?? {
+                  displayName: definition.fallbackName,
+                  enUs: '',
+                  zhCn: '',
+                }
+                const fieldId = `${groupFieldPrefix}-${definition.providerKey}`
+                return (
+                  <div className="ea-download-strategy-group-card" key={definition.providerKey}>
+                    <div className="ea-download-strategy-group-head">
+                      <strong>{definition.label} · {definition.providerKey}</strong>
+                    </div>
+                    <div className="ea-download-strategy-group-fields">
+                      <label className="ea-download-strategy-field" htmlFor={`${fieldId}-display`}>
+                        <span>{messages.downloadStrategyGroupNameDefault}</span>
+                        <input
+                          id={`${fieldId}-display`}
+                          type="text"
+                          maxLength={128}
+                          value={draft.displayName}
+                          placeholder={formatMessage(messages.downloadStrategyGroupNamePlaceholder, {
+                            name: definition.fallbackName,
+                          })}
+                          aria-label={formatMessage(messages.downloadStrategyGroupNameAria, {
+                            group: definition.label,
+                          })}
+                          onChange={(event) => updateDraft(definition.providerKey, 'displayName', event.target.value)}
+                        />
+                      </label>
+                      <label className="ea-download-strategy-field" htmlFor={`${fieldId}-en`}>
+                        <span>{messages.downloadStrategyGroupNameEnUs}</span>
+                        <input
+                          id={`${fieldId}-en`}
+                          type="text"
+                          maxLength={128}
+                          value={draft.enUs}
+                          placeholder={definition.fallbackName}
+                          aria-label={formatMessage(messages.downloadStrategyGroupNameLocaleAria, {
+                            locale: 'en-US',
+                            group: definition.label,
+                          })}
+                          onChange={(event) => updateDraft(definition.providerKey, 'enUs', event.target.value)}
+                        />
+                      </label>
+                      <label className="ea-download-strategy-field" htmlFor={`${fieldId}-zh`}>
+                        <span>{messages.downloadStrategyGroupNameZhCn}</span>
+                        <input
+                          id={`${fieldId}-zh`}
+                          type="text"
+                          maxLength={128}
+                          value={draft.zhCn}
+                          placeholder={definition.fallbackName}
+                          aria-label={formatMessage(messages.downloadStrategyGroupNameLocaleAria, {
+                            locale: 'zh-CN',
+                            group: definition.label,
+                          })}
+                          onChange={(event) => updateDraft(definition.providerKey, 'zhCn', event.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {formError !== null ? (
+              <p className="ea-download-strategy-error" role="alert">{formError}</p>
+            ) : null}
+          </div>
+        </div>
         <aside
           className="ea-download-strategy-preview"
           aria-label={messages.downloadStrategyPreviewTitle}
@@ -316,7 +612,7 @@ export function DownloadStrategyPanel({
                       : messages.downloadStrategyPreviewPerUpstreamHint}
                   </div>
                   <ul className="ea-model-selector-list">
-                    {provider.models.slice(0, 6).map((model, modelIndex) => {
+                    {provider.models.map((model, modelIndex) => {
                       const current = providerIndex === 0 && modelIndex === 0
                       return (
                         <li key={model.id} className={current ? 'is-current' : undefined}>
@@ -325,9 +621,6 @@ export function DownloadStrategyPanel({
                         </li>
                       )
                     })}
-                    {provider.models.length > 6 ? (
-                      <li className="ea-model-selector-more">+{provider.models.length - 6}</li>
-                    ) : null}
                   </ul>
                 </div>
               ))}

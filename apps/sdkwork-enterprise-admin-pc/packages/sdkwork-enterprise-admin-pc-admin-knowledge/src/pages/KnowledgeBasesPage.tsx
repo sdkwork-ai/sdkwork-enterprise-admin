@@ -1056,7 +1056,7 @@ export function KnowledgeBasesPage({ service, locale, memberDirectory }: Knowled
         ) : null}
       </div>
       {settingsVisited ? (
-        <div hidden={activeScope !== null}>
+        <div className="ea-knowledge-view" hidden={activeScope !== null}>
           <KnowledgeSettingsPanel service={service} messages={messages} />
         </div>
       ) : null}

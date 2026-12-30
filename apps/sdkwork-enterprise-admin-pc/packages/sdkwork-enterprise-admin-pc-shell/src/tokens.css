@@ -1,0 +1,88 @@
+/*
+ * Eager theme tokens.
+ *
+ * Imported by the application entry stylesheet so every surface, including
+ * the lazy-loaded sign-in route, resolves the shared `--ea-*` design tokens.
+ * The console shell stylesheet stays lazy and consumes these tokens.
+ */
+:root {
+  color-scheme: light;
+  --ea-bg: #f4f7fc;
+  --ea-surface: #ffffff;
+  --ea-surface-soft: #f7f9fd;
+  --ea-surface-hover: #eef3fa;
+  --ea-sidebar: #ffffff;
+  --ea-text: #172033;
+  --ea-text-secondary: #40506a;
+  --ea-muted: #718096;
+  --ea-line: #e3e9f2;
+  --ea-line-strong: #cfd8e6;
+  --ea-accent: #1677ff;
+  --ea-accent-strong: #0b5fd6;
+  --ea-accent-soft: #e8f1ff;
+  --ea-accent-contrast: #ffffff;
+  --ea-accent-solid: #146be6;
+  --ea-accent-solid-hover: #1366db;
+  --ea-page-background-image: none;
+  --ea-success: #13795b;
+  --ea-success-soft: #e4f6ef;
+  --ea-warning: #9a5b00;
+  --ea-warning-soft: #fff3dc;
+  --ea-error: #b42318;
+  --ea-error-soft: #feeceb;
+  --ea-info: #2563eb;
+  --ea-info-soft: #eaf0ff;
+  --ea-violet: #7c3aed;
+  --ea-violet-soft: #f1eaff;
+  --ea-orange: #c35b13;
+  --ea-orange-soft: #fff0e5;
+  --ea-shadow-sm: 0 1px 2px rgba(23, 45, 85, 0.04);
+  --ea-shadow-md: 0 10px 32px rgba(23, 45, 85, 0.08);
+  --ea-shadow-lg: 0 24px 64px rgba(12, 28, 55, 0.18);
+  --ea-radius: 12px;
+  --ea-radius-lg: 16px;
+  --ea-sidebar-width: 252px;
+  --ea-header-height: 64px;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  /* Type floor for live console UI: captions/metadata >= 11px, body and
+     controls >= 12px. The appearance-preview miniature is the only deliberate
+     sub-11px scale (5–6px) because it depicts a scaled-down client window. */
+}
+
+:root[data-sdk-color-mode="dark"] {
+  color-scheme: dark;
+  --ea-bg: #000000;
+  --ea-surface: #111111;
+  --ea-surface-soft: #1a1a1a;
+  --ea-surface-hover: #262626;
+  --ea-sidebar: #0a0a0a;
+  --ea-text: #fafafa;
+  --ea-text-secondary: #d4d4d8;
+  --ea-muted: #a1a1aa;
+  --ea-line: #262626;
+  --ea-line-strong: #3f3f46;
+  --ea-accent: #5b94fa;
+  --ea-accent-strong: #7aaafb;
+  --ea-accent-soft: #14294a;
+  --ea-accent-contrast: #ffffff;
+  --ea-accent-solid: #146be6;
+  --ea-accent-solid-hover: #2072e7;
+  --ea-page-background-image: none;
+  --ea-success: #63d7a4;
+  --ea-success-soft: #163629;
+  --ea-warning: #f3bd62;
+  --ea-warning-soft: #382c16;
+  --ea-error: #ff9b91;
+  --ea-error-soft: #3a211f;
+  --ea-info: #8eb0ff;
+  --ea-info-soft: #1d2942;
+  --ea-violet: #c5a2ff;
+  --ea-violet-soft: #2a203d;
+  --ea-orange: #f5ad77;
+  --ea-orange-soft: #38271c;
+  --ea-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --ea-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.22);
+  --ea-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.42);
+}

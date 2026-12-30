@@ -179,6 +179,22 @@ describe('enterprise admin authentication boundary', () => {
     expect(getCurrentUser).toHaveBeenCalledTimes(1);
   });
 
+  it('presents the resolved organization name as the document title', async () => {
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        ...createOrganizationService(),
+      },
+    });
+
+    renderAuthRoot({ controller });
+
+    await waitFor(() => expect(screen.getByTestId('account-status').textContent).toBe('ready'));
+    expect(document.title).toBe('Analytical Engines Ltd');
+  });
+
   it('reads the current session once across console route navigation', async () => {
     const getCurrentSession = vi.fn().mockResolvedValue(authenticatedSession);
     const getCurrentUser = vi.fn().mockResolvedValue(createUser());

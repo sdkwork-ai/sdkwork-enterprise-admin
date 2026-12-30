@@ -10,6 +10,7 @@ import {
   type EnterpriseAdminDefaultAccountInitialization,
   type EnterpriseAdminGroupOfficialRate,
   type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminModelProviderGroupName,
   type EnterpriseAdminOfficialGroupInitialization,
   type EnterpriseAdminRelayRechargeOrder,
   type EnterpriseAdminUpstreamAccount,
@@ -120,7 +121,7 @@ const account: EnterpriseAdminUpstreamAccount = {
   quotaUsed: null,
   rpmLimit: null,
   mockEnabled: false,
-  billingEnabled: true,
+  billingEnabled: false,
   organizationId: '42',
   timeoutMs: null,
   regionCode: 'us',
@@ -407,8 +408,8 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
       paidAt: '2026-12-27T00:05:00Z',
       createdAt: '2026-12-27T00:00:00Z',
     })),
-    getModelProviderSettings: vi.fn(async () => ({ downloadStrategy: 'organization_pool' as const })),
-    updateModelProviderSettings: vi.fn(async (strategy) => ({ downloadStrategy: strategy })),
+    getModelProviderSettings: vi.fn(async () => ({ downloadStrategy: 'organization_pool' as const, groups: [] })),
+    updateModelProviderSettings: vi.fn(async (strategy, groupNames = []) => ({ downloadStrategy: strategy, groups: groupNames })),
   };
   return { ...service, ...overrides };
 }
@@ -2050,7 +2051,9 @@ describe('admin models page with account groups', () => {
     fireEvent.click(await screen.findByRole('button', { name: /New account/u }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
-    expect((form.getByLabelText('Participates in billing') as HTMLInputElement).checked).toBe(true);
+    const billingCheckbox = form.getByLabelText('Participates in billing') as HTMLInputElement;
+    expect(billingCheckbox.checked).toBe(false);
+    expect(billingCheckbox.disabled).toBe(true);
     expect((form.getByLabelText('Organization ID') as HTMLInputElement).value).toBe('42');
     fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'OpenAI Backup' } });
     await waitFor(() => expect((form.getByLabelText(/Authentication method/u) as HTMLSelectElement).disabled).toBe(false));
@@ -2067,7 +2070,7 @@ describe('admin models page with account groups', () => {
       supplierId: 'sup-1',
       authMethodCode: 'api_key',
       contractCostMultiplier: '1.2',
-      billingEnabled: true,
+      billingEnabled: false,
       organizationId: '42',
       apiKey: 'secret-token',
       memberships: [
@@ -2079,7 +2082,7 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('Account created.')).toBeTruthy();
   });
 
-  it('edits an account billing participation flag and sends the organization scope', async () => {
+  it('keeps organization-scoped account billing disabled and sends the organization scope', async () => {
     const groupsService = createGroupsService({
       updateAccount: vi.fn(async () => ({ ...account, billingEnabled: false })),
     });
@@ -2098,8 +2101,9 @@ describe('admin models page with account groups', () => {
     const form = within(dialog);
     const billingField = form.getByText('Participates in billing').parentElement as HTMLElement;
     const billingCheckbox = billingField.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    expect(billingCheckbox.checked).toBe(true);
-    fireEvent.click(billingCheckbox);
+    expect(billingCheckbox.checked).toBe(false);
+    expect(billingCheckbox.disabled).toBe(true);
+    expect(form.getByText(/never deduct Token Bank/u)).toBeTruthy();
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
       'acc-1',
@@ -3267,8 +3271,12 @@ describe('client download strategy tab', () => {
       ...supplier,
       modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
     };
-    const updateModelProviderSettings = vi.fn(async (strategy: 'organization_pool' | 'per_upstream') => ({
+    const updateModelProviderSettings = vi.fn(async (
+      strategy: 'organization_pool' | 'per_upstream',
+      groupNames: readonly EnterpriseAdminModelProviderGroupName[] = [],
+    ) => ({
       downloadStrategy: strategy,
+      groups: groupNames,
     }));
     const groupsService = createGroupsService({
       listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
@@ -3292,7 +3300,111 @@ describe('client download strategy tab', () => {
     await screen.findByText('OpenAI');
     expect(screen.getByText(/Each enabled upstream appears as a separate provider/u)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(updateModelProviderSettings).toHaveBeenCalledWith('per_upstream'));
+    await waitFor(() => expect(updateModelProviderSettings).toHaveBeenCalledWith('per_upstream', []));
+  });
+
+  it('customizes and localizes client model group names and reflects them in the preview', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    const updateModelProviderSettings = vi.fn(async (
+      strategy: 'organization_pool' | 'per_upstream',
+      groupNames: readonly EnterpriseAdminModelProviderGroupName[] = [],
+    ) => ({
+      downloadStrategy: strategy,
+      groups: groupNames,
+    }));
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      updateModelProviderSettings,
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    const defaultName = screen.getByRole('textbox', { name: 'Display name for Organization model pool' }) as HTMLInputElement;
+    expect(defaultName.value).toBe('Organization model pool');
+    fireEvent.change(defaultName, { target: { value: 'Enterprise models' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'en-US display name for Organization model pool' }), {
+      target: { value: 'Enterprise models' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'zh-CN display name for Organization model pool' }), {
+      target: { value: '企业模型池' },
+    });
+    expect(screen.getByText('Enterprise models')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateModelProviderSettings).toHaveBeenCalledWith('organization_pool', [{
+      providerKey: 'organization_pool',
+      displayName: 'Enterprise models',
+      displayNameI18n: { 'en-US': 'Enterprise models', 'zh-CN': '企业模型池' },
+    }]));
+  });
+
+  it('renders the saved localized group name for the active console locale', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      getModelProviderSettings: vi.fn(async () => ({
+        downloadStrategy: 'organization_pool' as const,
+        groups: [{
+          providerKey: 'organization_pool',
+          displayName: 'Enterprise model pool',
+          displayNameI18n: { 'en-US': 'Enterprise model pool', 'zh-CN': '企业模型池' },
+        }],
+      })),
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="zh-CN"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /客户端下载策略|Client download strategy/u }));
+    await screen.findByText(/企业模型池|Enterprise model pool/u);
+    expect(screen.getAllByText('企业模型池').length).toBeGreaterThan(0);
+  });
+
+  it('blocks saving when a model group display name is empty', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    const updateModelProviderSettings = vi.fn(async (
+      strategy: 'organization_pool' | 'per_upstream',
+      groupNames: readonly EnterpriseAdminModelProviderGroupName[] = [],
+    ) => ({ downloadStrategy: strategy, groups: groupNames }));
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      updateModelProviderSettings,
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Display name for Organization model pool' }), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(updateModelProviderSettings).not.toHaveBeenCalled();
   });
 
   it('mirrors the server fallback: group declarations, vendor catalog and deny-list filtering', async () => {
@@ -3371,8 +3483,116 @@ describe('client download strategy tab', () => {
     // the supplier deny-list removes the denied model.
     expect(screen.getAllByText('gpt-4o').length).toBeGreaterThan(0);
     expect(screen.queryByText('gpt-4o-mini')).toBeNull();
-    // Anthropic has no allow-list and no group declaration, so the vendor catalog is used.
-    expect(screen.getByText('Anthropic')).toBeTruthy();
-    expect(screen.getByText('Claude 3.5 Sonnet')).toBeTruthy();
+    // Anthropic has no valid account group, so no models are listed for it.
+    expect(screen.queryByText('Anthropic')).toBeNull();
+    expect(screen.queryByText('Claude 3.5 Sonnet')).toBeNull();
+  });
+
+  it('renders every preview model without truncating the selector list', async () => {
+    const models = Array.from({ length: 9 }, (_, index) => `model-${index + 1}`);
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models }],
+    };
+    const unrestrictedGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      supportedModels: [],
+      modelWhitelist: [],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      listAccountGroups: vi.fn(async () => ({ items: [unrestrictedGroup], total: 1, page: 1, pageSize: 200 })),
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    for (const model of models) {
+      expect(screen.getAllByText(model).length).toBeGreaterThan(0);
+    }
+    expect(screen.queryByText(/^\+\d+$/u)).toBeNull();
+  });
+
+  it('hides preview models when the group accounts have no passed account test', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    const untestedAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      testPassed: false,
+      lastTestedAt: null,
+      healthStatus: 0,
+    };
+    const failedAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-2',
+      accountCode: 'openai-second',
+      accountName: 'OpenAI Second',
+      testPassed: false,
+      lastTestedAt: '2026-12-30T00:00:00.000Z',
+      healthStatus: 2,
+    };
+    const unrestrictedGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      supportedModels: [],
+      modelWhitelist: [],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      listAccounts: vi.fn(async () => ({ items: [untestedAccount, failedAccount], total: 2, page: 1, pageSize: 200 })),
+      listAccountGroups: vi.fn(async () => ({ items: [unrestrictedGroup], total: 1, page: 1, pageSize: 200 })),
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    expect(screen.getByText('No enabled upstream models to preview')).toBeTruthy();
+    expect(screen.queryByText('gpt-4o')).toBeNull();
+  });
+
+  it('hides preview models when the group account has no configured API key credential', async () => {
+    const previewSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    const credentiallessAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      hasActiveCredential: false,
+    };
+    const unrestrictedGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      supportedModels: [],
+      modelWhitelist: [],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [previewSupplier], total: 1, page: 1, pageSize: 200 })),
+      listAccounts: vi.fn(async () => ({ items: [credentiallessAccount], total: 1, page: 1, pageSize: 200 })),
+      listAccountGroups: vi.fn(async () => ({ items: [unrestrictedGroup], total: 1, page: 1, pageSize: 200 })),
+    });
+    render(
+      <AdminModelsPage
+        service={createModelsService()}
+        groupsService={groupsService}
+        locale="en-US"
+        organizationId="42"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Client download strategy' }));
+    await screen.findByText('Client model download strategy');
+    expect(screen.getByText('No enabled upstream models to preview')).toBeTruthy();
+    expect(screen.queryByText('gpt-4o')).toBeNull();
   });
 });

@@ -90,6 +90,10 @@ test('fill pages stretch their table panels to the pane height with internal scr
     stylesSource,
     /\.ea-fill-page \.ea-table-panel > \.ea-skills-panel-body/u,
   );
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-panel > \.ea-skills-panel-body[^{]*\{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain; \}/us,
+  );
   // At <=960px the pane scrolls again and panels size to their content.
   assert.match(
     stylesSource,

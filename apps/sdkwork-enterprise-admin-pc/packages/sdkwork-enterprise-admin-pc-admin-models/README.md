@@ -36,7 +36,7 @@ TIMEOUT | SERVER_FAILED`. Contract-shape problems raise `EnterpriseAdminModelsVa
 | --- | --- | --- |
 | `listSuppliers` / `createSupplier` / `updateSupplier` / `deleteSupplier` | `client.ai.upstreamSuppliers.*` | Supplier types are exactly the generated `official` / `relay` union; creates send an `Idempotency-Key`, updates/deletes send `If-Match` with the loaded `version`. |
 | `listAccountGroups` / `createAccountGroup` / `updateAccountGroup` / `deleteAccountGroup` | `client.ai.upstreamAccountGroups.*` | Capability fields (supported vendors/models, modalities, routing, fallback, tags) ride on create/update; `billingSchedule` is never sent, so stored schedules are preserved. |
-| `listAccounts` | `client.ai.upstreamAccounts.list` | Pool candidates with their owning supplier code; parses the embedded `memberships` read model (priority/routing weight/supported models) so account rows and editors do not fan out one `listMembers` request per group. Default-account loading asks the backend for `q=default` with `pageSize=200`; legacy responses without embedded memberships fall back to a bounded (max 6 concurrent) abortable `listMembers` read. Account rows carry `organizationId` and `billingEnabled` (default true). |
+| `listAccounts` | `client.ai.upstreamAccounts.list` | Pool candidates with their owning supplier code; parses the embedded `memberships` read model (priority/routing weight/supported models) so account rows and editors do not fan out one `listMembers` request per group. Default-account loading asks the backend for `q=default` with `pageSize=200`; legacy responses without embedded memberships fall back to a bounded (max 6 concurrent) abortable `listMembers` read. Account rows carry `organizationId`; `billingEnabled` is true only for `organization_id = 0` tenant-global accounts and is always false for organization-scoped accounts. |
 | `listMembers` / `replaceMembers` | `client.ai.upstreamAccountGroups.members.*` | Whole-pool replacement with `If-Match` group version. |
 | `getModelProviderSettings` / `updateModelProviderSettings` | `client.ai.modelProviderSettings.retrieve` / `.update` | Organization client download strategy: `organization_pool` (default; one provider with the organization id routed through the default account pool) or `per_upstream` (each enabled upstream as its own provider carrying an upstream-bound `ok-` key). |
 | `getModelProviderSettings` preview tab | `AdminModelsPage` | The client download strategy tab previews the resulting BirdCoder model selector, including the organization-pool provider id and per-upstream provider groups. |
@@ -49,12 +49,15 @@ catalog service; contract-shape problems raise `EnterpriseAdminModelGroupsValida
 Every account entered in Enterprise Admin is organization-scoped: the create command carries the
 signed-in `organizationId` (validated as a positive numeric string when present) and the backend also
 derives and persists `ai_upstream_account.organization_id` from the verified admin subject, rejecting
-tenant-wide subjects and cross-organization assertions. The account editor exposes a read-only
-organization id and an editable **Participates in billing** checkbox (`billingEnabled`, default
-`true`): enabled accounts follow their `billingMode` (`prepay`/`postpay`) and may deduct Token Bank
-balance; disabled accounts remain routable and serve traffic without Token Bank holds, debits, or
-customer charges, and are marked `Not billed` in the account list. The flag is orthogonal to
-`billingMode`, which only controls funding timing for participating accounts.
+tenant-wide subjects and cross-organization assertions. Effective Token Bank billing requires both
+`organization_id = 0` (the tenant-global default account pool) and `billing_enabled = true` (database
+default `true`). Organization-scoped accounts (`organization_id > 0`) remain routable and serve
+traffic for organization-internal statistics only, with no Token Bank holds, debits, or customer
+charges; the account editor shows the read-only organization id and a disabled, unchecked
+**Participates in billing** checkbox with the organization-scope explanation, and account rows are
+marked `Not billed`. The API rejects an explicit `billingEnabled = true` write on an
+organization-scoped account. `billingMode` (`prepay`/`postpay`) only controls funding timing for
+effectively billing tenant-global accounts.
 
 ## Page
 
@@ -112,8 +115,9 @@ cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-ent
   unavailable-groups state.
 - `tests/enterpriseAdminVendorCatalog.test.mjs` — generated vendor catalog matrix: protocol mapping,
   region resolution (no cross-region substitution for dual-region vendors), and dial-shape safety.
-- `tests/modelProviderPreview.test.mjs` — download-strategy preview fallback chain (allow-list → enabled
-  group/member declarations → vendor catalog), deny-list filtering, inactive supplier/account exclusion,
+- `tests/modelProviderPreview.test.mjs` — download-strategy preview over valid account groups (active
+  group + enabled membership + active account with `hasActiveCredential`), group/member declaration and
+  whole-vendor catalog expansion, allow/deny-list filtering, invalid-group exclusion (no catalog fallback),
   organization-pool vs per-upstream providers, and the 1,000-model cap.
 
 ## Known API gap
@@ -134,11 +138,25 @@ first enabled account and calls `upstreamAccounts.discoverModels`, merging the r
 supplier's default vendor into the draft without saving. Saving submits the whole supplier form with
 `modelWhitelist` through `upstreamSuppliers.update` (If-Match).
 
-The **客户端下载策略 / Client download strategy** preview mirrors the Cloud Router app-api provider
-projection (`src/services/modelProviderPreview.ts`): only enabled suppliers with at least one enabled
-account are projected; their models come from the allow-list, otherwise from enabled group/member
-declarations, otherwise from the published model catalog of the supplier's declared vendors; the
-deny-list applies last; providers expose at most 1,000 models and the document at most 64 providers.
-The preview loads suppliers, accounts, account groups and the model catalog in bounded 200-row pages.
-The tenant-level base tier (`organization_id = 0`) merged by the server for organization logins is not
-visible to organization-scoped console reads and is not part of the preview.
+The **客户端下载策略 / Client download strategy** preview (`src/services/modelProviderPreview.ts`) shows
+only models that are actually routable: a supplier must be enabled and have an active account with a
+configured credential (`hasActiveCredential`) in an active account group through an enabled membership.
+A group with no eligible account contributes no models and no catalog fallback is invented for it. A
+valid group's models come from its membership/group declaration (`modelWhitelist` or legacy
+`supportedModels`; an empty declaration is unrestricted and uses the supplier allow-list or the
+published catalog for the supplier's declared vendors), with the group/supplier deny-lists and supplier
+allow-list applied as filters. Providers expose at most 1,000 models and the document at most 64
+providers; the model selector preview renders every returned model (scroll container, no hidden `+N`
+truncation). The preview loads suppliers, accounts, account groups and the model catalog in bounded
+200-row pages. The tenant-level base tier (`organization_id = 0`) merged by the server for organization
+logins is not visible to organization-scoped console reads and is not part of the preview.
+
+The account read model exposes `hasActiveCredential` (batched SQL `EXISTS` over the account's active,
+unexpired credentials with a non-empty secret), `testPassed` (latest account test result), and
+`lastTestedAt` from `sdkwork-cloudrouter` `upstreamAccounts.list` / `retrieve`; the console parser maps
+them onto `EnterpriseAdminUpstreamAccount.hasActiveCredential` / `testPassed` / `lastTestedAt`, and
+the account table shows each account's test status and last tested time. A model-provider preview only
+projects an account whose latest test passed; a group whose accounts all failed or are untested
+contributes no models. `sdkwork-cloudrouter` runs a periodic PostgreSQL account test monitor that
+re-verifies stale active accounts and persists the test result and timestamp in the account health
+state.

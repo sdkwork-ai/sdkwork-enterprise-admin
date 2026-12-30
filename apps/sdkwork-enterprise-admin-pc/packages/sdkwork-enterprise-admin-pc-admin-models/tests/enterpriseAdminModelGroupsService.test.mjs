@@ -75,6 +75,9 @@ const accountItem = {
   authMethodCode: 'api_key',
   regionCode: 'us',
   mockEnabled: false,
+  hasActiveCredential: true,
+  testPassed: true,
+  lastTestedAt: '2026-12-30T01:00:00.000Z',
   billingEnabled: true,
   organizationId: '42',
   status: 1,
@@ -796,6 +799,11 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
   const members = await service.listMembers('grp-1');
 
   assert.equal(accounts.items[0].supplierCode, 'openai-official');
+  assert.equal(accounts.items[0].organizationId, '42');
+  assert.equal(accounts.items[0].billingEnabled, false);
+  assert.equal(accounts.items[0].hasActiveCredential, true);
+  assert.equal(accounts.items[0].testPassed, true);
+  assert.equal(accounts.items[0].lastTestedAt, '2026-12-30T01:00:00.000Z');
   assert.deepEqual(accounts.items[0].groupIds, ['grp-1', 'grp-2']);
   assert.deepEqual(accounts.items[0].memberships, [
     {
@@ -824,6 +832,27 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
     ['accounts.list', { page: 1, pageSize: 100, q: 'openai' }],
     ['members.list', 'grp-1'],
   ]);
+});
+
+test('listAccounts preserves the backend active credential and account test fields', async () => {
+  const { apis } = createApis();
+  apis.accounts.list = async () => ({
+    items: [
+      { ...accountItem, hasActiveCredential: false, testPassed: false, lastTestedAt: null },
+      { ...accountItem, id: 'acc-2', hasActiveCredential: true, testPassed: true, lastTestedAt: '2026-12-30T02:00:00.000Z' },
+      { ...accountItem, id: 'acc-legacy', healthStatus: 2, testPassed: undefined, lastTestedAt: undefined },
+    ],
+    pageInfo,
+  });
+  const service = createEnterpriseAdminModelGroupsService(apis);
+  const accounts = await service.listAccounts({ page: 1, pageSize: 20 });
+  assert.equal(accounts.items[0].hasActiveCredential, false);
+  assert.equal(accounts.items[0].testPassed, false);
+  assert.equal(accounts.items[0].lastTestedAt, null);
+  assert.equal(accounts.items[1].testPassed, true);
+  assert.equal(accounts.items[1].lastTestedAt, '2026-12-30T02:00:00.000Z');
+  assert.equal(accounts.items[2].testPassed, false);
+  assert.equal(accounts.items[2].lastTestedAt, null);
 });
 
 test('listAccounts derives groupIds from embedded memberships and rejects malformed memberships', async () => {

@@ -85,18 +85,83 @@ test('reads and saves the organization model provider download strategy', async 
     providerSettings: {
       async retrieve() {
         calls.push(['retrieve']);
-        return { downloadStrategy: 'organization_pool' };
+        return { downloadStrategy: 'organization_pool', groups: [] };
       },
       async update(body) {
         calls.push(['update', body]);
-        return { downloadStrategy: body.downloadStrategy };
+        return { downloadStrategy: body.downloadStrategy, groups: body.groups ?? [] };
       },
     },
   });
-  assert.deepEqual(await service.getModelProviderSettings(), { downloadStrategy: 'organization_pool' });
-  assert.deepEqual(await service.updateModelProviderSettings('per_upstream'), { downloadStrategy: 'per_upstream' });
+  assert.deepEqual(await service.getModelProviderSettings(), { downloadStrategy: 'organization_pool', groups: [] });
+  assert.deepEqual(await service.updateModelProviderSettings('per_upstream'), { downloadStrategy: 'per_upstream', groups: [] });
   assert.deepEqual(calls, [
     ['retrieve'],
     ['update', { downloadStrategy: 'per_upstream' }],
   ]);
+});
+
+test('reads, validates and saves customized localized model group names', async () => {
+  const calls = [];
+  const service = createEnterpriseAdminModelGroupsService({
+    providers: undefined,
+    providerSettings: {
+      async retrieve() {
+        calls.push(['retrieve']);
+        return {
+          downloadStrategy: 'organization_pool',
+          groups: [{
+            providerKey: ' Organization_Pool ',
+            displayName: ' Primary pool ',
+            displayNameI18n: { 'zh-CN': ' 主模型池 ' },
+          }],
+        };
+      },
+      async update(body) {
+        calls.push(['update', body]);
+        return { item: { downloadStrategy: body.downloadStrategy, groups: body.groups ?? [] } };
+      },
+    },
+  });
+  assert.deepEqual(await service.getModelProviderSettings(), {
+    downloadStrategy: 'organization_pool',
+    groups: [{ providerKey: 'organization_pool', displayName: 'Primary pool', displayNameI18n: { 'zh-CN': '主模型池' } }],
+  });
+  assert.deepEqual(await service.updateModelProviderSettings('per_upstream', [{
+    providerKey: ' OpenAI-Official ',
+    displayName: ' OpenAI Custom ',
+    displayNameI18n: { 'en-US': ' OpenAI Custom ', 'zh-CN': ' 自定义 OpenAI ' },
+  }]), {
+    downloadStrategy: 'per_upstream',
+    groups: [{
+      providerKey: 'openai-official',
+      displayName: 'OpenAI Custom',
+      displayNameI18n: { 'en-US': 'OpenAI Custom', 'zh-CN': '自定义 OpenAI' },
+    }],
+  });
+  assert.deepEqual(calls[1], ['update', {
+    downloadStrategy: 'per_upstream',
+    groups: [{
+      providerKey: 'openai-official',
+      displayName: 'OpenAI Custom',
+      displayNameI18n: { 'en-US': 'OpenAI Custom', 'zh-CN': '自定义 OpenAI' },
+    }],
+  }]);
+
+  const beforeInvalid = calls.length;
+  for (const invalid of [
+    [{ providerKey: 'Bad Key', displayName: 'Name', displayNameI18n: {} }],
+    [{ providerKey: 'openai', displayName: ' ', displayNameI18n: {} }],
+    [{ providerKey: 'openai', displayName: 'Name', displayNameI18n: { 'zh-CN': ' ' } }],
+    [
+      { providerKey: 'openai', displayName: 'One', displayNameI18n: {} },
+      { providerKey: 'OpenAI', displayName: 'Two', displayNameI18n: {} },
+    ],
+  ]) {
+    await assert.rejects(
+      service.updateModelProviderSettings('per_upstream', invalid),
+      EnterpriseAdminModelGroupsValidationError,
+    );
+  }
+  assert.equal(calls.length, beforeInvalid);
 });

@@ -404,7 +404,7 @@ export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloa
   const adminBodyId = `${baseId}-admin-body`;
 
   return (
-    <div className="ea-page-stack ea-client-downloads-page ea-fill-page">
+    <div className="ea-page-stack ea-client-downloads-page">
       <ClientDownloadsHero messages={messages} />
 
       <DownloadCatalog service={service} locale={locale} messages={messages} />

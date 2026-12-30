@@ -18,6 +18,43 @@ export interface ConsoleLocaleController {
 
 const ConsoleLocaleContext = createContext<ConsoleLocaleController | null>(null);
 
+// Authenticated sessions may present the current organization name as the
+// document title. Owners are tracked independently so a nested authenticated
+// surface and the shell never overwrite each other's cleanup on unmount.
+const documentTitleOwners = new Map<symbol, string>();
+
+function resolveConsoleDocumentTitle(): string {
+  let organizationTitle: string | null = null;
+  for (const title of documentTitleOwners.values()) organizationTitle = title;
+  if (organizationTitle !== null) return organizationTitle;
+  const locale = getConsoleLocale();
+  return (locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs).documentTitle;
+}
+
+function applyConsoleDocumentTitle(): void {
+  if (typeof document === 'undefined') return;
+  document.title = resolveConsoleDocumentTitle();
+}
+
+/**
+ * Sets the document title to the authenticated organization name while the
+ * calling surface is mounted. Passing no name (or an empty name) restores the
+ * localized application title.
+ */
+export function useConsoleDocumentTitle(title: string | null | undefined): void {
+  const normalized = typeof title === 'string' && title.trim().length > 0 ? title.trim() : null;
+  useEffect(() => {
+    if (normalized === null) return;
+    const owner = Symbol('console-document-title');
+    documentTitleOwners.set(owner, normalized);
+    applyConsoleDocumentTitle();
+    return () => {
+      documentTitleOwners.delete(owner);
+      applyConsoleDocumentTitle();
+    };
+  }, [normalized]);
+}
+
 export function ConsoleLocaleProvider({ children }: { readonly children: ReactNode }) {
   const locale = useSyncExternalStore(subscribeConsoleLocale, getConsoleLocale, getConsoleLocale);
   const messages = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
@@ -29,7 +66,7 @@ export function ConsoleLocaleProvider({ children }: { readonly children: ReactNo
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = messages.documentTitle;
+    applyConsoleDocumentTitle();
     document.querySelector('meta[name="description"]')?.setAttribute('content', messages.documentDescription);
     document.querySelector('.ea-skip-link')?.setAttribute('href', '#main-content');
     const skipLink = document.querySelector('.ea-skip-link');

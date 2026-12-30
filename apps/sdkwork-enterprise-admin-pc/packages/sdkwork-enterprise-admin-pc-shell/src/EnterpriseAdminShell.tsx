@@ -10,7 +10,7 @@ import {
 import { CommandPalette } from './components/CommandPalette.js';
 import { ConsoleIcon } from './components/ConsoleIcon.js';
 import { useConsoleThemeContext } from './components/ConsoleThemeContext.js';
-import { useConsoleLocale } from './components/ConsoleLocaleContext.js';
+import { useConsoleDocumentTitle, useConsoleLocale } from './components/ConsoleLocaleContext.js';
 import { shellCommonZhCn } from './i18n/zh-CN/enterprise/shell/common.js';
 import { shellCommonEnUs } from './i18n/en-US/enterprise/shell/common.js';
 import { shellZhCn } from './i18n/zh-CN/enterprise/shell/shell.js';
@@ -48,6 +48,7 @@ export function EnterpriseAdminShell({
 }: EnterpriseAdminShellProps) {
   const theme = useConsoleThemeContext();
   const { locale, setLocale } = useConsoleLocale();
+  useConsoleDocumentTitle(account.organization?.name);
   const consoleBrandName = resolveConsoleBrandName(brand, locale);
   const common = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const messages = locale === 'zh-CN' ? shellZhCn : shellEnUs;

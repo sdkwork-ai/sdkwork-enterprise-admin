@@ -45,6 +45,16 @@ function createAccount(overrides: Partial<EnterpriseAdminAccount> = {}): Enterpr
 }
 
 describe('enterprise admin account menu', () => {
+  it('uses the organization name as the document title', () => {
+    renderAccountMenu(createAccount());
+    expect(document.title).toBe('Analytical Engines Ltd');
+  });
+
+  it('keeps the localized default document title for a tenant session', () => {
+    renderAccountMenu(createAccount({ organization: null, loginScope: 'TENANT' }));
+    expect(document.title).toBe('Enterprise Admin Console');
+  });
+
   it('shows the authenticated user instead of a static administrator', () => {
     const { container } = renderAccountMenu(createAccount());
     const trigger = container.querySelector<HTMLElement>('.ea-user-trigger');

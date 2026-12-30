@@ -87,7 +87,7 @@ test('archive and restore are recoverable commands, never deletion', () => {
     'messages.archiveHint',
     'messages.restoreHint',
   ]);
-  excludesAll(agentsPage, ['.delete(', 'deleteAgent', 'removeAgent']);
+  excludesAll(agentsPage, ['service.delete(', 'deleteAgent', 'removeAgent']);
 });
 
 test('list uses server pagination, debounced search, and abortable stale requests', () => {

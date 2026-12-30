@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@sdkwork/ui-pc-react/styles.css";
+@import "../packages/sdkwork-enterprise-admin-pc-shell/src/tokens.css";
 @source "../packages";
 @source "../../../../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-auth-pc-react/src";
 @source "../../../../sdkwork-ui/sdkwork-ui-pc-react/src";
@@ -99,25 +100,64 @@ body,
 }
 
 .ea-auth-page {
+  --ea-auth-card-bg: var(--ea-surface);
+  --ea-auth-card-border: var(--ea-line);
+  --ea-auth-card-shadow: 0 24px 80px rgba(15, 23, 42, 0.14);
+  --ea-auth-content-bg: var(--ea-surface);
+  --ea-auth-aside-top: var(--ea-surface-soft);
+  --ea-auth-aside-bottom: var(--ea-sidebar);
+  --ea-auth-field-bg: var(--ea-surface-soft);
   background:
     radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--ea-accent) 12%, transparent), transparent 32%),
     radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--ea-accent) 8%, transparent), transparent 30%),
     var(--ea-bg);
 }
 
+/*
+ * Dark-mode sign-in contrast: the console's near-black canvas (#000) leaves
+ * #111 surfaces almost indistinguishable. Derive elevated sign-in surfaces
+ * from the active page background and text token so the card, QR aside, and
+ * fields keep a visible boundary even when the user picked a custom dark
+ * background.
+ */
+:root[data-sdk-color-mode="dark"] .ea-auth-page {
+  --ea-auth-card-bg: color-mix(in srgb, var(--ea-text) 10%, var(--ea-bg));
+  --ea-auth-card-border: color-mix(in srgb, var(--ea-text) 20%, transparent);
+  --ea-auth-card-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--ea-text) 5%, transparent);
+  --ea-auth-content-bg: color-mix(in srgb, var(--ea-text) 10%, var(--ea-bg));
+  --ea-auth-aside-top: color-mix(in srgb, var(--ea-text) 16%, var(--ea-bg));
+  --ea-auth-aside-bottom: color-mix(in srgb, var(--ea-text) 8%, var(--ea-bg));
+  --ea-auth-field-bg: color-mix(in srgb, var(--ea-text) 14%, var(--ea-bg));
+  /*
+   * The whole sign-in canvas must read as a designed dark backdrop, not a
+   * flat black fill: a diagonal accent-tinted base gradient plus two soft
+   * glows keep the page itself visibly separated from the elevated card.
+   */
+  background:
+    radial-gradient(ellipse 60% 55% at 12% 16%, color-mix(in srgb, var(--ea-accent) 26%, transparent), transparent 68%),
+    radial-gradient(ellipse 55% 55% at 88% 84%, color-mix(in srgb, var(--ea-accent-strong) 20%, transparent), transparent 70%),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--ea-accent) 14%, var(--ea-bg)) 0%,
+      color-mix(in srgb, var(--ea-text) 4%, var(--ea-bg)) 46%,
+      color-mix(in srgb, var(--ea-accent) 9%, var(--ea-bg)) 100%
+    );
+}
+
 .ea-auth-shell {
-  border-color: var(--ea-line) !important;
-  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.14) !important;
+  background: var(--ea-auth-card-bg) !important;
+  border-color: var(--ea-auth-card-border) !important;
+  box-shadow: var(--ea-auth-card-shadow) !important;
 }
 
 .ea-auth-content {
-  background: var(--ea-surface) !important;
+  background: var(--ea-auth-content-bg) !important;
 }
 
 .ea-auth-aside {
   background:
     radial-gradient(circle at 20% 12%, color-mix(in srgb, var(--ea-accent) 24%, transparent), transparent 34%),
-    linear-gradient(160deg, var(--ea-surface-soft), var(--ea-sidebar)) !important;
+    linear-gradient(160deg, var(--ea-auth-aside-top), var(--ea-auth-aside-bottom)) !important;
 }
 
 .ea-auth-header {
@@ -171,6 +211,12 @@ body,
   height: 34px;
   justify-content: center;
   width: 34px;
+}
+
+:root[data-sdk-color-mode="dark"] .ea-auth-theme-toggle,
+:root[data-sdk-color-mode="dark"] .ea-auth-callback-theme-toggle {
+  background: color-mix(in srgb, var(--ea-text) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ea-text) 20%, transparent);
 }
 
 .ea-auth-theme-toggle:hover,
