@@ -41,11 +41,10 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
     return () => window.clearTimeout(timer);
   }, [keyword]);
 
-  // This console is organization-facing: the list is always scoped to the
-  // caller's current organization (resolved server-side from the verified
-  // credential). The tenant-level system catalog is not browsed here; the
-  // only scope selection the backend still serves for other surfaces is the
-  // explicit `system` value used by the role-visibility directory.
+  // The role list reads exactly the verified login scope: an ORGANIZATION
+  // session lists the caller's current organization (resolved server-side
+  // from the credential); a TENANT session lists the tenant-level system
+  // roles. The backend rejects a scope that disagrees with the credential.
   const loadRoles = useCallback(async (): Promise<void> => {
     const currentRequest = ++requestId.current;
     setLoading(true);

@@ -487,9 +487,10 @@ export interface IamListQuery {
   readonly assigned?: boolean;
   /**
    * Roles-list organization scope. `current-organization` resolves the
-   * caller's organization server-side from the verified credential;
-   * `system` lists tenant-level roles (`organization_id` 0). Omitted keeps
-   * the IAM legacy combined visibility for directory-style consumers.
+   * caller's organization server-side from the verified credential and is
+   * rejected for a tenant-level session. `system` lists the tenant-level
+   * roles (`organization_id` 0) and is rejected for an organization-level
+   * session (API_SPEC section 10.4). Omitted binds the verified login scope.
    */
   readonly organizationScope?: IamRoleOrganizationScope;
 }

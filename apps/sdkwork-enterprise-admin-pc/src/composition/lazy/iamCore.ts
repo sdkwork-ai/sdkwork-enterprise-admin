@@ -109,32 +109,36 @@ export function createLazyOrganizationPort(
   }, organizationId);
 }
 
-export function createRoleOptionsPort(iamService: EnterpriseAdminIamService, organizationId: string): RoleOptionsPort {
+export function createRoleOptionsPort(
+  iamService: Pick<EnterpriseAdminIamService, 'listRoles'>,
+  organizationId: string,
+): RoleOptionsPort {
   return {
     async listRoleOptions() {
       const options: RoleVisibilityOption[] = [];
       const seen = new Set<string>();
-      const sessionOrganization = organizationId.trim();
-      const scopes = sessionOrganization.length > 0 && sessionOrganization !== '0'
-        ? ['current-organization' as const, 'system' as const]
-        : ['system' as const];
-      for (const organizationScope of scopes) {
-        for (let page = 1; page <= 50; page += 1) {
-          const result = await iamService.listRoles({ page, pageSize: 100, organizationScope });
-          for (const role of result.items) {
-            const code = role.code.trim();
-            if (code.length === 0 || seen.has(code)) continue;
-            seen.add(code);
-            const labels: Record<string, string> = {};
-            for (const [locale, name] of Object.entries(role.labels)) {
-              const trimmed = name.trim();
-              if (trimmed.length > 0) labels[locale] = trimmed;
-            }
-            const label = localizedRoleName(role, getConsoleLocale()).trim() || code;
-            options.push({ code, label, ...(Object.keys(labels).length > 0 ? { labels } : {}) });
+      // Role visibility holds exactly the roles of the verified login scope:
+      // an ORGANIZATION session lists only its current organization's roles;
+      // a TENANT session lists only the tenant-level system roles. The backend
+      // rejects any scope request that disagrees with the verified credential.
+      const organizationScope = isOrganizationSession(organizationId)
+        ? 'current-organization' as const
+        : 'system' as const;
+      for (let page = 1; page <= 50; page += 1) {
+        const result = await iamService.listRoles({ page, pageSize: 100, organizationScope });
+        for (const role of result.items) {
+          const code = role.code.trim();
+          if (code.length === 0 || seen.has(code)) continue;
+          seen.add(code);
+          const labels: Record<string, string> = {};
+          for (const [locale, name] of Object.entries(role.labels)) {
+            const trimmed = name.trim();
+            if (trimmed.length > 0) labels[locale] = trimmed;
           }
-          if (result.items.length === 0 || page * result.pageSize >= result.total) break;
+          const label = localizedRoleName(role, getConsoleLocale()).trim() || code;
+          options.push({ code, label, ...(Object.keys(labels).length > 0 ? { labels } : {}) });
         }
+        if (result.items.length === 0 || page * result.pageSize >= result.total) break;
       }
       return options;
     },
