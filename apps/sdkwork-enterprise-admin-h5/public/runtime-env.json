@@ -4,15 +4,15 @@
   "profileId": "cloud.production",
   "runtimeTarget": "browser",
   "browserOriginMode": "cross-origin",
-  "appApiBaseUrl": "https://api.birdcoder.com",
-  "backendApiBaseUrl": "https://api.birdcoder.com",
-  "driveAppApiBaseUrl": "https://api.birdcoder.com",
-  "appbaseAppApiBaseUrl": "https://api.birdcoder.com",
-  "VITE_SDKWORK_API_BASE_URL": "https://api.birdcoder.com",
+  "appApiBaseUrl": "https://api.aidaxuesheng.com",
+  "backendApiBaseUrl": "https://api.aidaxuesheng.com",
+  "driveAppApiBaseUrl": "https://api.aidaxuesheng.com",
+  "appbaseAppApiBaseUrl": "https://api.aidaxuesheng.com",
+  "VITE_SDKWORK_API_BASE_URL": "https://api.aidaxuesheng.com",
   "cloudApiBaseUrls": [
-    "https://api.birdcoder.com"
+    "https://api.aidaxuesheng.com"
   ],
-  "SDKWORK_OEM": "birdcoder",
-  "SDKWORK_OEM_BINDING_SHA256": "8e53daff50dcc8bf3c9ce3f985c65e9f743f610d87840a01b7066faaf269367b",
-  "SDKWORK_BRAND_NAME": "BirdCoder"
+  "SDKWORK_OEM": "aidaxuesheng",
+  "SDKWORK_OEM_BINDING_SHA256": "19469ecd03abfb4c113b75be922887b8b83d74054f19e3771cafc73a761a5bd7",
+  "SDKWORK_BRAND_NAME": "AI学伴"
 }
