@@ -34,7 +34,9 @@ set visible roles only from its current organization.
 | Command | Result |
 | --- | --- |
 | `pnpm exec vitest run tests/roleOptionsLoginScope.test.ts` (PC root) | 2 passed, 0 failed |
-| `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | Pending final run output |
+| `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | Touched packages own=0; root reports 1 unrelated pre-existing error in untouched `src/composition/enterpriseAdminAuth.ts` (`IamRuntime` federated auth contract mismatch) |
+| `node packages/sdkwork-enterprise-admin-pc-admin-iam/tests/enterpriseAdminIamService.test.mjs` | 38 passed, 0 failed |
+| `node packages/sdkwork-enterprise-admin-pc-admin-iam/tests/rolesWorkspace.test.mjs` | 13 passed, 0 failed |
 
 ## Residual
 
