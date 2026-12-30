@@ -22,7 +22,87 @@ with enterprise-admin-scoped variable names and install roots. `/healthz`
 and `/readyz` answer `200 ok` at the static edge itself: no gateway process
 listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
-## Current deployment — 2026-12-30
+## Current deployment — 2026-12-30 (rebuild, stamp `20261230T025552Z`)
+
+- Source: `sdkwork-enterprise-admin` `main` at commit `4ff8d9e` (pulled
+  2026-12-30; `pull-all-repos.sh`: 113 `sdkwork-space` child repositories
+  already at `origin/main`, 0 updated, 0 failed, 1 skipped —
+  `sdkwork-daxuedazi` retained its pre-existing dirty nested-gitlink
+  worktree state and was left untouched). The OEM-materialized
+  PC/H5 `public/runtime-env.json` (birdcoder→aidaxuesheng) was committed
+  and pushed as `a084190` before the remote install; no other tracked
+  source changed. Pull-only updates included
+  `sdkwork-api-cloud-gateway`; it was neither deployed nor restarted
+  from this lane.
+- Build commands (OEM domain explicit; profile `cloud.production`):
+
+  ```bash
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:pc:prod:cloud -- --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:h5:prod:cloud -- --oem-domain aidaxuesheng.com
+  ```
+
+  Pre-build gates passed: `pnpm check:oem` (3 bindings),
+  `oem-build-context.mjs --oem-domain aidaxuesheng.com --check`
+  (10 topology profiles, 40 client carriers, 40 surface configs),
+  `SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm check:client-env`
+  (PC anchor `396339754326560768`, H5 anchor `396340314811404288`).
+- Deployed stamp: `20261230T025552Z` (2026-12-30 10:55 CST). PC entry
+  `assets/index-nru2nM2S.js` (bootstrap `ba69d076970d`); H5 entry
+  `assets/index-Hk-tWBiS.js` (bootstrap `87448659a6c0`); both runtime
+  documents declare `cloud.production`, `cross-origin`,
+  `https://api.aidaxuesheng.com`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_BRAND_NAME=AI学伴`, binding digest
+  `19469ecd03abfb4c113b75be922887b8b83d74054f19e3771cafc73a761a5bd7`.
+  PC 464 files, H5 39 files installed under
+  `/usr/share/sdkwork/enterprise-admin/web/{pc,h5}`; previous chunks
+  retained under `web/{pc,h5}.legacy/assets/`; full pre-deploy backup
+  (bundles + nginx configs/snippets, 510 files) at
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261230T025552Z/`.
+  Repository nginx files verified byte-identical to the installed ones,
+  reinstalled, `nginx -t` OK (pre-existing `listen ... http2`
+  deprecation warnings only), nginx reloaded and `active`.
+- Bundle gates passed: PC PASS (5 initial assets, 89.2 KiB JS gzip,
+  17.8 KiB CSS gzip, largest initial chunk 67.3 KiB gzip, 141 lazy
+  chunks, 145 precompressed payloads); H5 PASS (7 initial assets,
+  104.1 KiB JS gzip, 2.6 KiB CSS gzip, largest initial chunk
+  67.2 KiB gzip, 5 lazy chunks, 12 precompressed payloads). Zero `.map`
+  files in both outputs.
+- Remote + public verification (`2026-12-30`, `DEPLOY_REGRESSION_OK`):
+  `http://` and `https://` return `200` for `admin.aidaxuesheng.com`
+  and `h5.aidaxuesheng.com` (server `--resolve` checks and public DNS
+  curls alike); adaptive dispatch verified desktop→PC
+  (`index-nru2nM2S.js`), mobile→H5 (`index-Hk-tWBiS.js`), iPad→PC,
+  `Sec-CH-UA-Mobile: ?1`→H5, `h5.*`→H5 for every UA; SPA deep link
+  (`/login`), `/healthz`, `/readyz`, `/runtime-env.json`, entry assets
+  over HTTP and HTTPS, `/brand/logo.png`, gzip, and
+  CSP/HSTS/nosniff/referrer/permissions headers passed. CORS preflight
+  `200` with `access-control-allow-origin` for both console origins.
+  Credential-entry probe (served bootstrap token in `Access-Token`,
+  placeholder account) against
+  `POST https://api.aidaxuesheng.com/app/v3/api/auth/sessions` returned
+  `40101` (invalid username or password) for both PC and H5 tokens —
+  gateway audience validation passed; no `40103`.
+- Certificate inventory verified on the host (unchanged): Let's Encrypt
+  wildcard `*.aidaxuesheng.com` (+ apex SAN), issuer `YE1`, notAfter
+  `2027-03-29T12:49:38Z`, generation `20261229T134814Z-d399ecaf`,
+  shared by `admin`, `h5`, and `api` SNI;
+  `sdkwork-certificate-renew@aidaxuesheng.com.timer` present (next run
+  2026-12-31). No new issuance required.
+- Scope boundary: `sdkwork-api-cloud-gateway` was explicitly NOT
+  deployed, restarted, or reconfigured (container
+  `0a2c478b…` image `0.1.314`, `StartedAt 2026-12-29T18:54:10Z`
+  unchanged before/after); only the static PC/H5 bundles and their
+  nginx site/snippets were installed/reloaded.
+- Manual DNS (operator manages DNS; copy-paste ready):
+
+  ```text
+  admin.aidaxuesheng.com   A  43.142.122.230
+  h5.aidaxuesheng.com      A  43.142.122.230
+  api.aidaxuesheng.com     A  43.142.122.230   ; existing, verify unchanged
+  aidaxuesheng.com         CAA 0 issue "letsencrypt.org"
+  ```
+
+## Previous deployment — 2026-12-30 earlier (superseded)
 
 - Source: `sdkwork-enterprise-admin` `main` at commit `2912e91` (pulled
   2026-12-30; all 114 `sdkwork-space` child repositories fast-forwarded to
@@ -232,12 +312,13 @@ coverage key `aidaxuesheng.com` is the wildcard suffix of
 (`current -> versions/<gen>/` with `cert.pem`, `chain.pem`, `fullchain.pem`,
 `privkey.pem`).
 
-Current inventory verified 2026-12-29: Let's Encrypt wildcard
-`*.aidaxuesheng.com` (issuer `YE2`, ECDSA P-256), notAfter
-`2027-03-28 14:25:51 GMT`, generation `20261228T152424Z-af70fba4`,
-fingerprint `af70fba4762f5214d1716c54bd9a0c2307539ce3bc32c510ab98632c1f15f722`,
-renewAfter `2027-02-26 14:25:51 GMT`. The SAN set is
-`DNS:*.aidaxuesheng.com` (the apex is not in this generation). The host
+Current inventory verified 2026-12-30: Let's Encrypt wildcard
+`*.aidaxuesheng.com` + apex (issuer `YE1`, ECDSA P-256), notAfter
+`2027-03-29T12:49:38Z`, generation `20261229T134814Z-d399ecaf`,
+fingerprint `d399ecaf6325dfb04f7d50486c56dd969395e543edcb4e40ff0330a26c8aa136`,
+renewAfter `2027-02-27T12:49:38Z`, serial
+`06b15621b9c5a55b5ddce259868bdfb4f651`. The SAN set is
+`DNS:*.aidaxuesheng.com, DNS:aidaxuesheng.com`. The host
 systemd timer `sdkwork-certificate-renew@aidaxuesheng.com.timer` is present.
 
 Historical state (superseded): state deployed 2026-12-14 (wildcard unification): the shared Let's
