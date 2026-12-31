@@ -35,6 +35,24 @@ and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web
   The browser calls the `api.birdcoder.com` gateway cross-origin; gateway
   CORS reflects the `admin.*`/`h5.*` origins.
 
+## Deployment record — 2026-12-31 birdcoder.com (`api.birdcoder.com` edge)
+
+Rebuilt from `main` (`f477972`) with
+`pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com` and
+`pnpm build:h5:prod:cloud -- --oem-domain birdcoder.com`
+(`cloud.production`, API origin `https://api.birdcoder.com`), deployed to
+`ubuntu@api.birdcoder.com` (stamp `20261231T055121Z`, backup under
+`/usr/share/sdkwork/enterprise-admin/backups/20261231T055121Z/`, previous chunks
+retained in `web/{pc,h5}.legacy/assets/`). The nginx files in this directory
+were byte-identical to the installed edge (md5 verified), so no reload was
+needed; `sdkwork-api-cloud-gateway` was not touched. Two upstream type fixes
+were required and pushed first: `sdkwork-iam@34029020` (precise phone-binding
+runtime port inputs) and `sdkwork-membership@afa193b` (regex-group guard).
+Verified: all eight `admin.*`/`h5.*` hosts return 200 over HTTP and HTTPS,
+Adaptive Web dispatch (desktop/iPad → PC, mobile → H5) and `h5.*` H5-forced
+routing behave, wildcard certificates valid to 2027-03-14. Canonical carriers
+remain the catalog-default (`sdkwork`) materialization.
+
 ## Deployment record — 2026-12-30 birdcoder.com (`api.birdcoder.com` edge)
 
 Rebuilt from `main` (`b7db8ce`) with
