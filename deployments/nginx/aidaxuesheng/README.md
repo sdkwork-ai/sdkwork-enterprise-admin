@@ -373,8 +373,10 @@ the API origin changes only through the build input (OEM_DEPLOYMENT_SPEC
 | `h5.aidaxuesheng.com` | Always the H5 bundle, any User-Agent |
 | `api.aidaxuesheng.com` | Existing gateway vhost — untouched by this deployment |
 
-Plain HTTP (:80) and HTTPS (:443) are both served on every name; there is no
-HTTP->HTTPS redirect. HTTPS responses carry HSTS plus the CSP/nosniff/referrer/
+Plain HTTP (:80) permanently redirects (301, host and URI preserved) to HTTPS
+on the same name; the only unredirected HTTP path is the ACME HTTP-01 webroot
+(`/.well-known/acme-challenge/`). Bundles and Adaptive Web dispatch are served
+on HTTPS (:443) only. HTTPS responses carry HSTS plus the CSP/nosniff/referrer/
 permissions headers from `snippets/sdkwork-enterprise-admin/security-headers.conf`
 (SECURITY_SPEC.md §4).
 
@@ -535,7 +537,7 @@ With a DNS provider plugin (e.g. Tencent DNSPod), install it first and use
 # from anywhere (public DNS path, after manual DNS):
 curl -sI https://admin.aidaxuesheng.com/        # PC bundle (desktop)
 curl -sI https://h5.aidaxuesheng.com/           # H5 bundle
-curl -sI http://admin.aidaxuesheng.com/         # plain HTTP also served
+curl -sI http://admin.aidaxuesheng.com/         # 301 -> https://admin.aidaxuesheng.com/
 
 # on the server (bypassing public DNS):
 curl -sk --resolve admin.aidaxuesheng.com:443:127.0.0.1 https://admin.aidaxuesheng.com/runtime-env.json
