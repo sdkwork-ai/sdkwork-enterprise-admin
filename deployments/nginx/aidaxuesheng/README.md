@@ -22,7 +22,82 @@ with enterprise-admin-scoped variable names and install roots. `/healthz`
 and `/readyz` answer `200 ok` at the static edge itself: no gateway process
 listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
-## Current deployment — 2026-12-30 (rebuild, stamp `20261230T025552Z`)
+## Current deployment — 2026-12-31 (rebuild, stamp `20261231T060338Z`)
+
+- Source: `sdkwork-enterprise-admin` `main` at commit `9a54266`, rebuilt
+  after a full `sdkwork-space` pull (final run: 114 child repositories
+  at `origin/main`, 1 fast-forwarded (`sdkwork-im`), 0 skipped,
+  0 failed). The aidaxuesheng OEM materialization (52 canonical
+  carrier/topology/env files + PC/H5 `public/runtime-env.json`) was
+  committed and pushed as `a6b3db2` before the remote install; no
+  other tracked source changed. `sdkwork-api-cloud-gateway` was
+  pulled only; it was neither deployed nor restarted from this lane.
+- Build commands (OEM domain explicit; profile `cloud.production`):
+
+  ```bash
+  node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:pc:prod:cloud -- --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:h5:prod:cloud -- --oem-domain aidaxuesheng.com
+  ```
+
+  Pre-build gates passed: `pnpm check:oem` (3 bindings),
+  `oem-build-context --check` (10 topology profiles, 40 client
+  carriers, 40 surface configs), `check:client-env` (PC anchor
+  `396339754326560768`, H5 anchor `396340314811404288`).
+- Deployed stamp: `20261231T060338Z` (2026-12-31 14:03 CST). PC entry
+  `assets/index-Be1xXe43.js` (bootstrap `ba69d076970d`); H5 entry
+  `assets/index-by_iPKe_.js` (bootstrap `87448659a6c0`); both runtime
+  documents declare `cloud.production`, `cross-origin`,
+  `https://api.aidaxuesheng.com`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_BRAND_NAME=AI学伴`, binding digest
+  `19469ecd03abfb4c113b75be922887b8b83d74054f19e3771cafc73a761a5bd7`.
+  PC 464 files, H5 39 files installed under
+  `/usr/share/sdkwork/enterprise-admin/web/{pc,h5}`; previous chunks
+  retained under `web/{pc,h5}.legacy/assets/`; full pre-deploy backup
+  (bundles + nginx configs/snippets, 510 files) at
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261231T060338Z/`.
+  Repository nginx files verified byte-identical to the installed
+  ones, reinstalled, `nginx -t` OK, nginx reloaded and `active`.
+- Bundle gates passed: PC PASS (5 initial assets, 89.3 KiB JS gzip,
+  18.7 KiB CSS gzip, largest initial chunk 67.3 KiB gzip, 141 lazy
+  chunks, 145 precompressed payloads); H5 PASS (7 initial assets,
+  104.1 KiB JS gzip, 2.6 KiB CSS gzip, largest initial chunk
+  67.2 KiB gzip, 5 lazy chunks, 12 precompressed payloads). Zero `.map`
+  files in both outputs.
+- Remote + public verification (`2026-12-31`, `DEPLOY_REGRESSION_OK`):
+  `http://` and `https://` return `200` for `admin.aidaxuesheng.com`
+  and `h5.aidaxuesheng.com` (server `--resolve` checks and public DNS
+  curls alike); adaptive dispatch verified desktop→PC
+  (`index-Be1xXe43.js`), mobile→H5 (`index-by_iPKe_.js`), iPad→PC,
+  `Sec-CH-UA-Mobile: ?1`→H5, `h5.*`→H5 for every UA; SPA deep link
+  (`/login`), `/healthz`, `/readyz`, `/runtime-env.json`, entry assets
+  over HTTP and HTTPS, `/brand/logo.png`, gzip, and
+  CSP/HSTS/nosniff/referrer/permissions headers passed. CORS preflight
+  `200` with `access-control-allow-origin` for both console origins.
+  Credential-entry probe (served bootstrap token in `Access-Token`,
+  placeholder account) against
+  `POST https://api.aidaxuesheng.com/app/v3/api/auth/sessions` returned
+  `40101` (invalid username or password) for both PC and H5 tokens —
+  gateway audience validation passed; no `40103`.
+- Certificate inventory verified on the host (unchanged): Let's Encrypt
+  wildcard `*.aidaxuesheng.com` (+ apex SAN), issuer `YE1`, notAfter
+  `2027-03-29T12:49:38Z`, generation `20261229T134814Z-d399ecaf`,
+  shared by `admin`, `h5`, and `api` SNI. No new issuance required.
+- Scope boundary: `sdkwork-api-cloud-gateway` was explicitly NOT
+  deployed, restarted, or reconfigured (container `c893eac9…` image
+  `0.1.334`, `StartedAt 2026-12-31T03:04:47Z` unchanged before/after);
+  only the static PC/H5 bundles and their nginx site/snippets were
+  installed/reloaded.
+- Manual DNS (operator manages DNS; copy-paste ready):
+
+  ```text
+  admin.aidaxuesheng.com   A  43.142.122.230
+  h5.aidaxuesheng.com      A  43.142.122.230
+  api.aidaxuesheng.com     A  43.142.122.230   ; existing, verify unchanged
+  aidaxuesheng.com         CAA 0 issue "letsencrypt.org"
+  ```
+
+## Previous deployment — 2026-12-30 (rebuild, stamp `20261230T025552Z`, superseded)
 
 - Source: `sdkwork-enterprise-admin` `main` at commit `4ff8d9e` (pulled
   2026-12-30; `pull-all-repos.sh`: 113 `sdkwork-space` child repositories
