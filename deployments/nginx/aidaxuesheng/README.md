@@ -22,7 +22,90 @@ with enterprise-admin-scoped variable names and install roots. `/healthz`
 and `/readyz` answer `200 ok` at the static edge itself: no gateway process
 listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
-## Current deployment — 2026-12-31 (rebuild, stamp `20261231T060338Z`)
+## Current deployment — 2027-01-01 (rebuild, stamp `20261231T175429Z`)
+
+- Source: `sdkwork-enterprise-admin` `main` at commit `92b0256` (nginx
+  HTTP→HTTPS 301 redirect for the `admin`/`h5` :80 blocks, committed and
+  pushed before the build; OEM materialization already current, 0 dirty
+  files). All `sdkwork-space` child repositories pulled to `origin/main`:
+  112 at `origin/main`, 2 skipped for pre-existing dirty worktrees
+  (`sdkwork-birdcoder2`, `sdkwork-daxuedazi`), 0 failed.
+  `sdkwork-api-cloud-gateway` was pulled only; it was neither deployed
+  nor restarted from this lane (container `8f789ea37761…`, image
+  `0.1.337`, `StartedAt 2026-12-31T14:22:41Z` unchanged before/after).
+- Edge change: :80 blocks for `admin`/`h5` now `301` to
+  `https://$host$request_uri` (URI preserved); only
+  `/.well-known/acme-challenge/` stays served over HTTP. Bundles and
+  Adaptive Web dispatch serve on :443 only. This supersedes the previous
+  HTTP+HTTPS both-served contract.
+- Build commands (OEM domain explicit; profile `cloud.production`):
+
+  ```bash
+  node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:pc:prod:cloud -- --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:h5:prod:cloud -- --oem-domain aidaxuesheng.com
+  ```
+
+  Pre-build gates passed: `pnpm check:oem` (3 bindings),
+  `oem-build-context --check` (10 topology profiles, 40 client
+  carriers, 40 surface configs), `check:client-env` (PC anchor
+  `396339754326560768`, H5 anchor `396340314811404288`).
+- Deployed stamp: `20261231T175429Z` (2027-01-01 CST). PC entry
+  `assets/index-BPA9mVDz.js`; H5 entry `assets/index-1BcTL-l5.js`; both
+  runtime documents declare `cloud.production`, `cross-origin`,
+  `https://api.aidaxuesheng.com`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_BRAND_NAME=AI学伴`, binding digest
+  `19469ecd03abfb4c113b75be922887b8b83d74054f19e3771cafc73a761a5bd7`.
+  PC 464 files, H5 39 files installed under
+  `/usr/share/sdkwork/enterprise-admin/web/{pc,h5}`; previous chunks
+  retained under `web/{pc,h5}.legacy/assets/`; full pre-deploy backup
+  (bundles + nginx configs/snippets, 510 files) at
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261231T175429Z/`.
+  Repository nginx files reinstalled, `nginx -t` OK (pre-existing
+  `listen ... http2` deprecation warnings only), nginx reloaded and
+  `active`.
+- Bundle gates passed: PC PASS (5 initial assets, 89.3 KiB JS gzip,
+  18.7 KiB CSS gzip, largest initial chunk 67.3 KiB gzip, 141 lazy
+  chunks, 145 precompressed payloads); H5 PASS (7 initial assets,
+  103.1 KiB JS gzip, 2.6 KiB CSS gzip, largest initial chunk
+  67.2 KiB gzip, 5 lazy chunks, 12 precompressed payloads). Zero `.map`
+  files in both outputs.
+- Remote + public verification (`2027-01-01`, `DEPLOY_REGRESSION_OK`):
+  `https://` returns `200` for `admin.aidaxuesheng.com` and
+  `h5.aidaxuesheng.com`; `http://` returns `301` to the same host/URI
+  over HTTPS (server `--resolve` checks and public DNS curls alike);
+  adaptive dispatch verified desktop→PC (`index-BPA9mVDz.js`),
+  mobile→H5 (`index-1BcTL-l5.js`), iPad→PC, `Sec-CH-UA-Mobile: ?1`→H5,
+  `h5.*`→H5 for every UA; SPA deep link (`/login`), `/healthz`,
+  `/readyz`, `/runtime-env.json`, entry assets, `/brand/logo.png`,
+  gzip, and CSP/HSTS/nosniff/referrer/permissions headers passed.
+  CORS preflight `200` with `access-control-allow-origin`.
+  Credential-entry probe (served bootstrap token in `Access-Token`,
+  placeholder account) against
+  `POST https://api.aidaxuesheng.com/app/v3/api/auth/sessions` returned
+  `40101` (invalid username or password) for both PC and H5 tokens —
+  gateway audience validation passed; no `40103`.
+- Certificate inventory verified on the host (unchanged): Let's Encrypt
+  wildcard `*.aidaxuesheng.com` (+ apex SAN), issuer `YE1`, SHA256
+  fingerprint `D399ECAF6325DFB04F7D50486C56DD969395E543EDCB4E40FF0330A26C8AA136`,
+  notAfter `2027-03-29T12:49:38Z`, shared by `admin`, `h5`, and `api`
+  SNI. No new issuance required.
+- Scope boundary: `sdkwork-api-cloud-gateway` was explicitly NOT
+  deployed, restarted, or reconfigured (container `8f789ea37761…`
+  image `0.1.337`, `StartedAt 2026-12-31T14:22:41Z` unchanged
+  before/after); only the static PC/H5 bundles and their nginx
+  site/snippets were installed/reloaded.
+- Evidence: `docs/engineering/reviews/REVIEW-20270101-enterprise-admin-aidaxuesheng-cloud-deployment.md`.
+- Manual DNS (operator manages DNS; copy-paste ready):
+
+  ```text
+  admin.aidaxuesheng.com   A  43.142.122.230
+  h5.aidaxuesheng.com      A  43.142.122.230
+  api.aidaxuesheng.com     A  43.142.122.230   ; existing, verify unchanged
+  aidaxuesheng.com         CAA  0 issue "letsencrypt.org"
+  ```
+
+## Previous deployment — 2026-12-31 (rebuild, stamp `20261231T060338Z`, superseded)
 
 - Source: `sdkwork-enterprise-admin` `main` at commit `9a54266`, rebuilt
   after a full `sdkwork-space` pull (final run: 114 child repositories
