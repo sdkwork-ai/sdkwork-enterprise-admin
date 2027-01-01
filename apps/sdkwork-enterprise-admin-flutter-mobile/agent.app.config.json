@@ -14,8 +14,8 @@
     "appType": "APP_FLUTTER",
     "versionSource": "pubspec.yaml",
     "identifiers": {
-      "packageName": "com.sdkwork.enterpriseadmin",
-      "bundleId": "com.sdkwork.enterpriseadmin",
+      "packageName": "com.sdkwork.enterpriseadmin.mobile",
+      "bundleId": "com.sdkwork.enterpriseadmin.mobile",
       "desktopAppId": null,
       "containerImage": null
     }
