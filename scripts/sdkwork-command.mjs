@@ -547,7 +547,7 @@ export function buildOnlineDevPlan({
 
 export function formatOnlineDevPlan(plan) {
   const lines = [
-    'online dev plan (dry run; no process, credential, or network access)',
+    'online dev plan (dry run; no process, mutation, or network access)',
     `  profile: ${plan.profileId}`,
     `  edge: ${plan.edge}`,
     `  allowed edges: ${plan.allowedEdges.join(', ')}`,
@@ -1316,10 +1316,17 @@ function browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv
 
 function startViteSurface(surface, port, edge, browserApiOrigin, runtimeEnv, credential, oemProfile = null) {
   const app = requireApplicationForSurface(surface);
-  const invocation = pnpmInvocation([
-    'exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
+  const viteArgs = [
+    '--host', '127.0.0.1', '--port', String(port), '--strictPort',
     '--mode', runtimeEnv.SDKWORK_PROFILE_ID,
-  ]);
+  ];
+  const viteBin = [
+    path.join(app.directory, 'node_modules', 'vite', 'bin', 'vite.js'),
+    path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ].find((candidate) => fs.existsSync(candidate));
+  const invocation = viteBin
+    ? { command: process.execPath, args: [viteBin, ...viteArgs], shell: false }
+    : pnpmInvocation(['exec', 'vite', ...viteArgs]);
   const child = spawn(invocation.command, invocation.args, {
     cwd: app.directory,
     stdio: 'inherit',
@@ -1542,12 +1549,14 @@ export function resolveOemOnlineDevProfile({
     VITE_SDKWORK_OEM: selected.key,
     VITE_SDKWORK_PRIMARY_DOMAIN: domain,
     VITE_SDKWORK_API_BASE_URL: edge,
-    VITE_SDKWORK_BACKEND_API_BASE_URL: edge,
     VITE_SDKWORK_DEPLOY_APPLICATION_ID: applicationId,
     VITE_SDKWORK_PROFILE_ID: profileId,
     VITE_SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
     VITE_SDKWORK_ENVIRONMENT: environment,
   };
+  if (surfaceId === OEM_PC_SURFACE_ID) {
+    expected.VITE_SDKWORK_BACKEND_API_BASE_URL = edge;
+  }
   for (const [key, value] of Object.entries(expected)) {
     if (values[key] !== value) {
       throw new Error(
@@ -1594,11 +1603,20 @@ async function onlineDev(flags, runtimeEnv) {
   const specPath = path.join(ROOT, 'specs', 'topology.spec.json');
   const topology = createTopologyRuntime(loadTopologySpec(specPath), ROOT, specPath);
   const profile = topology.loadProfile(ONLINE_DEV_PROFILE_ID);
-  const oemProfile = resolveOemOnlineDevProfile({ flags });
-  const surfaceIds = resolveOnlineDevSurfaceIds(flags.architecture ?? 'pc');
-  if (oemProfile && surfaceIds.some((id) => id !== 'pc')) {
-    throw new Error('OEM online dev currently supports only the PC surface (--architecture pc).');
+  const requestedOemDomain = String(flags['oem-domain'] ?? process.env[OEM_DOMAIN_ENV] ?? '').trim();
+  const surfaceIds = resolveOnlineDevSurfaceIds(
+    flags.architecture ?? (requestedOemDomain ? 'pc,h5' : 'pc'),
+  );
+  const oemProfiles = new Map();
+  if (requestedOemDomain) {
+    for (const surfaceId of surfaceIds) {
+      if (surfaceId !== 'pc' && surfaceId !== 'h5') {
+        throw new Error('OEM online dev supports the verified PC/H5 browser surfaces only.');
+      }
+      oemProfiles.set(surfaceId, resolveOemOnlineDevProfile({ flags, surfaceId: `sdkwork-enterprise-admin-${surfaceId}` }));
+    }
   }
+  const oemProfile = oemProfiles.get('pc') ?? oemProfiles.get('h5') ?? null;
   const declaredTarget = oemProfile
     ? oemProfile.edge
     : resolveProductionProxyTarget(
@@ -1622,7 +1640,7 @@ async function onlineDev(flags, runtimeEnv) {
       : '';
   const ports = resolveOnlineDevPorts(profile, surfaceIds);
   const plan = buildOnlineDevPlan({
-    architecture: flags.architecture ?? 'pc',
+    architecture: surfaceIds.join(','),
     edge,
     allowList,
     browserApiOrigin,
@@ -1631,7 +1649,15 @@ async function onlineDev(flags, runtimeEnv) {
     requestedPort: flags.port ?? 0,
   });
   if (flags['dry-run'] === true || String(flags['dry-run'] ?? '').toLowerCase() === 'true') {
-    console.log(formatOnlineDevPlan(plan));
+    const oemLines = [...oemProfiles.values()].flatMap((selected) => [
+      `  OEM: ${selected.key} (${selected.domain})`,
+      `  verified surface config: ${path.relative(ROOT, selected.configPath).replaceAll('\\', '/')}`,
+      `  surface token anchor: ${selected.surfaceId} -> ${selected.applicationId}`,
+    ]);
+    console.log([
+      formatOnlineDevPlan(plan),
+      ...(oemLines.length > 0 ? ['  OEM online dev:', ...oemLines] : []),
+    ].join('\n'));
     return 0;
   }
 
@@ -1647,8 +1673,11 @@ async function onlineDev(flags, runtimeEnv) {
     const registry = findOnlineDevSurface(surface.id);
     credentials.set(
       surface.id,
-      oemProfile && surface.id === 'pc'
-        ? { accessToken: oemProfile.accessToken, applicationId: oemProfile.applicationId }
+      oemProfiles.has(surface.id)
+        ? {
+          accessToken: oemProfiles.get(surface.id).accessToken,
+          applicationId: oemProfiles.get(surface.id).applicationId,
+        }
         : await resolveBrowserSurfaceCredential(registry, edge),
     );
   }
@@ -1678,7 +1707,7 @@ async function onlineDev(flags, runtimeEnv) {
         browserApiOrigin,
         runtimeEnv,
         credential,
-        oemProfile,
+        oemProfiles.get(surface.id) ?? null,
       );
       children.push(started.child);
       records.push(started.record);
@@ -1718,10 +1747,10 @@ async function onlineDev(flags, runtimeEnv) {
   console.log(
     `online dev session: ${surfaceIds.join(', ')} (${ONLINE_DEV_PROFILE_ID}); edge ${edge}`,
   );
-  if (oemProfile) {
+  for (const selected of oemProfiles.values()) {
     console.log(
-      `OEM binding: ${oemProfile.key} (${oemProfile.domain}); verified `
-      + `${path.relative(ROOT, oemProfile.configPath).replaceAll('\\', '/')}`,
+      `OEM binding: ${selected.key} (${selected.domain}); verified ${selected.surfaceId} `
+      + `${path.relative(ROOT, selected.configPath).replaceAll('\\', '/')}`,
     );
   }
   if (browserApiOrigin) {

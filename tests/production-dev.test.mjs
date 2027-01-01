@@ -560,6 +560,16 @@ test('OEM online dev resolves birdcoder.com from the verified domain surface con
   assert.equal(payload.deployment_profile, 'cloud');
   assert.equal(payload.tenant_id, '100001');
 
+  const h5 = resolveOemOnlineDevProfile({
+    flags: { 'oem-domain': 'birdcoder.com' },
+    env: {},
+    surfaceId: 'sdkwork-enterprise-admin-h5',
+  });
+  assert.equal(h5.edge, 'https://api.birdcoder.com');
+  assert.equal(h5.browserEnv.VITE_SDKWORK_OEM, 'birdcoder');
+  assert.notEqual(h5.applicationId, profile.applicationId);
+  assert.notEqual(h5.accessToken, profile.accessToken);
+
   assert.equal(resolveOemOnlineDevProfile({ flags: {}, env: {} }), null);
   assert.equal(resolveOemOnlineDevProfile({ flags: { oem: 'birdcoder' }, env: {} }), null);
   assert.equal(resolveOemOnlineDevProfile({ flags: {}, env: { SDKWORK_OEM: 'birdcoder' } }), null);
@@ -607,4 +617,25 @@ test('OEM online dev plan targets the deployed API domain directly in the browse
   assert.equal(plan.surfaces[0].injection.VITE_SDKWORK_BACKEND_API_BASE_URL, edge);
   assert.equal(plan.surfaces[0].injection.SDKWORK_DEV_API_PROXY_TARGET, edge);
   assert.equal(plan.surfaces[0].injection.SDKWORK_DEV_API_BASE_URL_OVERRIDE, undefined);
+});
+
+test('OEM prod defaults to both verified PC and H5 renderers', () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      path.join(ROOT, 'scripts', 'sdkwork-command.mjs'),
+      'dev',
+      '--deployment-profile', 'cloud',
+      '--environment', 'production',
+      '--oem-domain', 'birdcoder.com',
+      '--dry-run',
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /surfaces \(2\):/u);
+  assert.match(result.stdout, /- pc: vite http:\/\/127\.0\.0\.1:4173/u);
+  assert.match(result.stdout, /- h5: vite http:\/\/127\.0\.0\.1:4174/u);
+  assert.match(result.stdout, /sdkwork-enterprise-admin-pc\.cloud\.production\.env/u);
+  assert.match(result.stdout, /sdkwork-enterprise-admin-h5\.cloud\.production\.env/u);
 });
