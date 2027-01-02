@@ -9,12 +9,19 @@ Files in this directory are the exact sources installed on the server:
 | Repository path | Installed path |
 | --- | --- |
 | `deployments/nginx/enterprise-admin.conf` | `/etc/nginx/conf.d/enterprise-admin.conf` |
+| `deployments/nginx/00-sdkwork-enterprise-admin-adaptive.conf` | `/etc/nginx/conf.d/00-sdkwork-enterprise-admin-adaptive.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` |
+| `deployments/nginx/snippets/sdkwork-enterprise-admin/edge-performance.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/edge-performance.conf` |
+| `deployments/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.dispatch.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.dispatch.conf` |
+| `deployments/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.named-locations.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.named-locations.conf` |
 
-The remaining snippets and maps already live on the server and are unchanged
-by this deployment: `/etc/nginx/conf.d/00-sdkwork-enterprise-admin-adaptive.conf`
-and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web.dispatch,adaptive-web.named-locations}.conf`.
+Host-shared snippet dependency (not owned by this repository, already present
+on the edge and preserved by deployments):
+`/etc/nginx/snippets/wechat-mp-verify.conf` serves `MP_verify_*.txt` from
+`/var/www/wechat-mp-verify/`. The enterprise-admin vhosts include it on both
+HTTP and HTTPS so WeChat Official Account domain verification continues to
+work while plain HTTP redirects to HTTPS.
 
 ## Release being served
 
@@ -81,10 +88,13 @@ materialization; the deployed bundles remain the birdcoder.com build above.
 | `admin.birdcoder.com`, `admin.sdkwork.com`, `admin.birdcoder.cn`, `admin.sdkwork.cn` | PC entry points with Adaptive Web device dispatch: desktop/other → PC bundle, mobile → H5 bundle, iPad → PC (`NGINX_SPEC.md` §7.1) |
 | `h5.birdcoder.com`, `h5.sdkwork.com`, `h5.birdcoder.cn`, `h5.sdkwork.cn` | Always the H5 bundle, any User-Agent |
 
-Plain HTTP (:80) and HTTPS (:443) are both served on every name; there is no
-HTTP->HTTPS redirect. HTTPS responses carry HSTS plus the CSP/nosniff/referrer/
-permissions headers from `snippets/sdkwork-enterprise-admin/security-headers.conf`
-(SECURITY_SPEC.md §4).
+Plain HTTP (:80) permanently redirects (`301`, host and URI preserved) to
+HTTPS on every name; only the ACME HTTP-01 webroot
+(`/.well-known/acme-challenge/`) and the shared WeChat verification files
+(`/MP_verify_*`) are served without redirect. Bundles and Adaptive Web
+dispatch are served on HTTPS (:443) only. HTTPS responses carry HSTS plus the
+CSP/nosniff/referrer/permissions headers from
+`snippets/sdkwork-enterprise-admin/security-headers.conf` (SECURITY_SPEC.md §4).
 
 ## Certificates
 
@@ -148,7 +158,7 @@ sudo nginx -t && sudo systemctl reload nginx
 # from anywhere (public DNS path):
 curl -sI https://admin.birdcoder.com/        # PC bundle (desktop)
 curl -sI https://h5.birdcoder.com/           # H5 bundle
-curl -sI http://admin.birdcoder.cn/          # plain HTTP also served
+curl -sI http://admin.birdcoder.cn/          # 301 -> https://admin.birdcoder.cn/
 
 # on the server (bypassing public DNS):
 curl -sk --resolve admin.birdcoder.com:443:127.0.0.1 https://admin.birdcoder.com/runtime-env.json
